@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import math
 import os
 import random
 import tempfile
@@ -19,12 +20,12 @@ import numpy as np
 import torch
 import torch.nn as nn
 import yaml
-from torch.optim.lr_scheduler import CosineAnnealingLR
+from torch.optim.lr_scheduler import LambdaLR
 from transformers import AutoTokenizer
 
 from datasets import get_dataloader
 from models import PrismLoss, PrismUNet
-from utils import compute_dice_iou
+from utils import SegmentationMetricMeter, compute_dice_iou
 
 
 def set_seed(seed: int) -> None:
@@ -68,7 +69,23 @@ def build_model(mcfg: dict, pretrained_override: bool | None = None) -> PrismUNe
         pretrained=pretrained,
         deep_supervision=mcfg.get("deep_supervision", True),
         align_dim=mcfg.get("align_dim", 256),
+        dropout=float(mcfg.get("dropout", 0.15)),
+        text_mask_rate=float(mcfg.get("text_mask_rate", 0.15)),
     )
+
+
+def build_scheduler(optimizer: torch.optim.Optimizer, tcfg: dict) -> LambdaLR:
+    warmup = max(0, int(tcfg.get("warmup_epochs", 5)))
+    t_max = max(warmup + 1, int(tcfg.get("cosine_t_max", tcfg["epochs"])))
+    min_ratio = 1e-6 / max(1e-6, float(tcfg["lr"]))
+
+    def lr_lambda(epoch: int) -> float:
+        if warmup > 0 and epoch < warmup:
+            return float(epoch + 1) / float(warmup)
+        progress = min(1.0, float(epoch - warmup) / float(max(1, t_max - warmup)))
+        return min_ratio + 0.5 * (1.0 - min_ratio) * (1.0 + math.cos(math.pi * progress))
+
+    return LambdaLR(optimizer, lr_lambda=lr_lambda)
 
 
 def build_optimizer(model: PrismUNet, tcfg: dict) -> torch.optim.Optimizer:
@@ -120,7 +137,8 @@ def evaluate(
     device: torch.device,
 ) -> dict[str, float]:
     model.eval()
-    total_loss, total_dice, total_iou, count = 0.0, 0.0, 0.0, 0
+    total_loss, count = 0.0, 0
+    meter = SegmentationMetricMeter()
 
     for batch in loader:
         images = batch["image"].to(device, non_blocking=True)
@@ -129,19 +147,15 @@ def evaluate(
 
         logits = model(images, input_ids=input_ids, attention_mask=attn_mask)
         loss = criterion(logits, masks)
-        dice, iou = compute_dice_iou(logits, masks)
+        meter.update(logits, masks)
 
         bsz = images.size(0)
         total_loss += loss.item() * bsz
-        total_dice += dice * bsz
-        total_iou += iou * bsz
         count += bsz
 
-    return {
-        "loss": total_loss / max(1, count),
-        "dice": total_dice / max(1, count),
-        "iou": total_iou / max(1, count),
-    }
+    metrics = meter.compute()
+    metrics["loss"] = total_loss / max(1, count)
+    return metrics
 
 
 def train_and_eval(cfg: dict, tag: str) -> None:
@@ -189,7 +203,7 @@ def train_and_eval(cfg: dict, tag: str) -> None:
         align_weight=tcfg.get("align_weight", 0.1),
     )
     optimizer = build_optimizer(model, tcfg)
-    scheduler = CosineAnnealingLR(optimizer, T_max=tcfg["epochs"], eta_min=1e-6)
+    scheduler = build_scheduler(optimizer, tcfg)
     scaler = torch.amp.GradScaler("cuda", enabled=use_amp)
 
     trainable_m = sum(p.numel() for p in model.parameters() if p.requires_grad) / 1e6
@@ -232,13 +246,15 @@ def train_and_eval(cfg: dict, tag: str) -> None:
             tr_dice += dice * bsz
             tr_count += bsz
 
+        cur_lr = optimizer.param_groups[-1]["lr"]
         scheduler.step()
         val_metrics = evaluate(model, val_loader, tokenizer, max_token_len, criterion, device)
 
         logger.info(
-            f"Epoch {epoch:03d}/{tcfg['epochs']} | "
+            f"Epoch {epoch:03d}/{tcfg['epochs']} (lr={cur_lr:.2e}) | "
             f"tr_loss={tr_loss / max(1, tr_count):.4f} tr_dice={tr_dice / max(1, tr_count):.4f} | "
-            f"val_loss={val_metrics['loss']:.4f} val_dice={val_metrics['dice']:.4f} val_iou={val_metrics['iou']:.4f}"
+            f"val_loss={val_metrics['loss']:.4f} val_dice={val_metrics['dice']:.4f} "
+            f"val_gdice={val_metrics['gdice']:.4f} val_iou={val_metrics['iou']:.4f}"
         )
 
         if val_metrics["dice"] > best_dice:
@@ -271,7 +287,8 @@ def train_and_eval(cfg: dict, tag: str) -> None:
         test_metrics = evaluate(model, test_loader, tokenizer, max_token_len, criterion, device)
         logger.info(
             f"[TEST] best_epoch={ckpt['epoch']} | "
-            f"test_dice={test_metrics['dice']:.4f} | test_iou={test_metrics['iou']:.4f}"
+            f"test_dice={test_metrics['dice']:.4f} test_gdice={test_metrics['gdice']:.4f} | "
+            f"test_iou={test_metrics['iou']:.4f} test_giou={test_metrics['giou']:.4f}"
         )
 
 

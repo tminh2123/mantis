@@ -135,6 +135,12 @@ class PrismDataset(Dataset):
             image = TF.rotate(image, angle, interpolation=TF.InterpolationMode.BILINEAR)
             mask = TF.rotate(mask, angle, interpolation=TF.InterpolationMode.NEAREST)
 
+        if random.random() > 0.5:
+            brightness = random.uniform(0.85, 1.15)
+            contrast = random.uniform(0.85, 1.15)
+            image = TF.adjust_brightness(image, brightness)
+            image = TF.adjust_contrast(image, contrast)
+
         return image, mask, text
 
     def __len__(self) -> int:

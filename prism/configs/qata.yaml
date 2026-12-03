@@ -24,13 +24,17 @@ model:
   bilinear: false
   deep_supervision: true
   align_dim: 256
+  dropout: 0.15
+  text_mask_rate: 0.15
 
 train:
-  epochs: 200
+  epochs: 100
+  warmup_epochs: 5
+  cosine_t_max: 80
   batch_size: 16
   lr: 3.0e-4
   backbone_lr_scale: 0.1
-  weight_decay: 1.0e-4
+  weight_decay: 5.0e-4
   bce_weight: 0.5
   ds_weights: [1.0, 0.4, 0.2, 0.1]
   align_weight: 0.1

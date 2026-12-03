@@ -157,7 +157,7 @@ def _build_dct_matrix(n: int, device: torch.device, dtype: torch.dtype) -> torch
 class DynamicFrequencyTextModulation(nn.Module):
     """Text-routed 3-band 2D DCT Spectral Filter (with IDCT residual) + Channel FiLM."""
 
-    def __init__(self, channels: int, txt_dim: int = 768, mlp_ratio: float = 0.5) -> None:
+    def __init__(self, channels: int, txt_dim: int = 768, mlp_ratio: float = 0.5, drop: float = 0.0) -> None:
         super().__init__()
         self._dct_cache: dict[tuple[int, torch.device, torch.dtype], torch.Tensor] = {}
         self._band_cache: dict[tuple[int, int, torch.device, torch.dtype], torch.Tensor] = {}
@@ -166,6 +166,7 @@ class DynamicFrequencyTextModulation(nn.Module):
         self.band_router = nn.Sequential(
             nn.Linear(txt_dim, max(32, txt_dim // 4)),
             nn.GELU(),
+            nn.Dropout(drop),
             nn.Linear(max(32, txt_dim // 4), 3),  # [low, mid, high]
         )
         # Learnable residual scale for direct IDCT spectral filtering (zero-init)
@@ -175,6 +176,7 @@ class DynamicFrequencyTextModulation(nn.Module):
         self.film_mlp = nn.Sequential(
             nn.Linear(channels * 2, hidden),
             nn.GELU(),
+            nn.Dropout(drop),
             nn.Linear(hidden, channels * 2),
         )
         self.norm = nn.LayerNorm(channels)
@@ -276,10 +278,13 @@ class DualDomainDecoderBlock(nn.Module):
         txt_dim: int = 768,
         num_heads: int = 4,
         bilinear: bool = False,
+        drop: float = 0.0,
     ) -> None:
         super().__init__()
-        self.spatial_attn = BidirectionalTextGuidedAttention(in_channels, txt_dim=txt_dim, num_heads=num_heads)
-        self.freq_mod = DynamicFrequencyTextModulation(in_channels, txt_dim=txt_dim)
+        self.spatial_attn = BidirectionalTextGuidedAttention(
+            in_channels, txt_dim=txt_dim, num_heads=num_heads, drop=drop
+        )
+        self.freq_mod = DynamicFrequencyTextModulation(in_channels, txt_dim=txt_dim, drop=drop)
         self.skip_gate = TextGuidedSkipGate(skip_channels, txt_dim=txt_dim)
 
         if bilinear:

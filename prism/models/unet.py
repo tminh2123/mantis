@@ -82,20 +82,27 @@ class PrismUNet(nn.Module):
         pretrained: bool = True,
         deep_supervision: bool = True,
         align_dim: int = 256,
+        dropout: float = 0.15,
+        text_mask_rate: float = 0.15,
     ) -> None:
         super().__init__()
         self.deep_supervision = deep_supervision
+        self.text_mask_rate = float(text_mask_rate)
         self.vision_encoder = ConvNeXtVisionEncoder(vision_type=vision_type, pretrained=pretrained)
         self.text_encoder = FrozenBiomedBERTEncoder(bert_type=bert_type, pretrained=pretrained)
 
         # Bottleneck Vision-Language alignment projectors (training only)
-        self.vis_align_proj = nn.Sequential(nn.Linear(768, align_dim), nn.GELU(), nn.Linear(align_dim, align_dim))
-        self.txt_align_proj = nn.Sequential(nn.Linear(768, align_dim), nn.GELU(), nn.Linear(align_dim, align_dim))
+        self.vis_align_proj = nn.Sequential(
+            nn.Linear(768, align_dim), nn.GELU(), nn.Dropout(dropout), nn.Linear(align_dim, align_dim)
+        )
+        self.txt_align_proj = nn.Sequential(
+            nn.Linear(768, align_dim), nn.GELU(), nn.Dropout(dropout), nn.Linear(align_dim, align_dim)
+        )
 
         # 3 Dual-Domain Decoder Stages (dynamic H, W)
-        self.decoder16 = DualDomainDecoderBlock(768, 384, 384, bilinear=bilinear)
-        self.decoder8 = DualDomainDecoderBlock(384, 192, 192, bilinear=bilinear)
-        self.decoder4 = DualDomainDecoderBlock(192, 96, 96, bilinear=bilinear)
+        self.decoder16 = DualDomainDecoderBlock(768, 384, 384, bilinear=bilinear, drop=dropout)
+        self.decoder8 = DualDomainDecoderBlock(384, 192, 192, bilinear=bilinear, drop=dropout)
+        self.decoder4 = DualDomainDecoderBlock(192, 96, 96, bilinear=bilinear, drop=dropout)
 
         # 2 High-Res Refinement Stages
         self.refine2 = HighResRefinementBlock(96, 48, 48)
@@ -118,6 +125,11 @@ class PrismUNet(nn.Module):
         if input_ids is not None:
             txt_out = self.text_encoder(input_ids, attention_mask)
             txt_tokens, txt_mask = txt_out["tokens"], txt_out["attention_mask"]
+            # Random text token masking during training (always keep token 0 [CLS])
+            if self.training and self.text_mask_rate > 0.0 and txt_mask is not None and txt_mask.size(1) > 1:
+                keep = (torch.rand_like(txt_mask.float()) > self.text_mask_rate).to(txt_mask.dtype)
+                keep[:, 0] = 1
+                txt_mask = txt_mask * keep
         else:
             txt_tokens, txt_mask = None, None
 
