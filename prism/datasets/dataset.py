@@ -31,6 +31,15 @@ IMAGENET_MEAN = torch.tensor([0.485, 0.456, 0.406]).view(3, 1, 1)
 IMAGENET_STD = torch.tensor([0.229, 0.224, 0.225]).view(3, 1, 1)
 
 
+def swap_left_right(text: str) -> str:
+    """Swap left/right directional terms in clinical text when horizontally flipping."""
+    text = text.replace("left", "__LEFT__").replace("right", "__RIGHT__")
+    text = text.replace("Left", "__CLEFT__").replace("Right", "__CRIGHT__")
+    text = text.replace("__LEFT__", "right").replace("__RIGHT__", "left")
+    text = text.replace("__CLEFT__", "Right").replace("__CRIGHT__", "Left")
+    return text
+
+
 class PrismDataset(Dataset):
     """2D medical image + binary mask + clinical text prompt dataset."""
 
@@ -110,30 +119,29 @@ class PrismDataset(Dataset):
 
     @staticmethod
     def _swap_left_right(text: str) -> str:
-        text = text.replace("left", "__LEFT__").replace("right", "__RIGHT__")
-        text = text.replace("Left", "__CLEFT__").replace("Right", "__CRIGHT__")
-        text = text.replace("__LEFT__", "right").replace("__RIGHT__", "left")
-        text = text.replace("__CLEFT__", "Right").replace("__CRIGHT__", "Left")
-        return text
+        return swap_left_right(text)
 
     def _augment(
         self, image: torch.Tensor, mask: torch.Tensor, text: str
     ) -> tuple[torch.Tensor, torch.Tensor, str]:
+        # Text-consistent horizontal flip (preserves upper/lower; swaps left/right in text)
         if random.random() > 0.5:
-            k = random.randint(0, 3)
-            image = torch.rot90(image, k, dims=[1, 2])
-            mask = torch.rot90(mask, k, dims=[1, 2])
-            if random.random() > 0.5:
-                axis = random.choice([1, 2])
-                image = torch.flip(image, dims=[axis])
-                mask = torch.flip(mask, dims=[axis])
-                if axis == 2:
-                    text = self._swap_left_right(text)
+            image = torch.flip(image, dims=[2])
+            mask = torch.flip(mask, dims=[2])
+            text = self._swap_left_right(text)
 
+        # Mild affine (small rotation + scale) — preserves upper/lower/left/right semantics
         if random.random() > 0.5:
-            angle = random.uniform(-30, 30)
-            image = TF.rotate(image, angle, interpolation=TF.InterpolationMode.BILINEAR)
-            mask = TF.rotate(mask, angle, interpolation=TF.InterpolationMode.NEAREST)
+            angle = random.uniform(-15.0, 15.0)
+            scale = random.uniform(0.9, 1.1)
+            image = TF.affine(
+                image, angle=angle, translate=[0, 0], scale=scale, shear=[0.0],
+                interpolation=TF.InterpolationMode.BILINEAR,
+            )
+            mask = TF.affine(
+                mask, angle=angle, translate=[0, 0], scale=scale, shear=[0.0],
+                interpolation=TF.InterpolationMode.NEAREST,
+            )
 
         if random.random() > 0.5:
             brightness = random.uniform(0.85, 1.15)

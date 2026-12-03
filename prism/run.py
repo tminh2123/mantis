@@ -11,6 +11,7 @@ import os
 import random
 import tempfile
 import time
+from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 
@@ -25,9 +26,44 @@ from torch.optim.lr_scheduler import LambdaLR
 from tqdm import tqdm
 from transformers import AutoTokenizer
 
-from datasets import get_dataloader
+from datasets import get_dataloader, swap_left_right
 from models import PrismLoss, PrismUNet
 from utils import SegmentationMetricMeter, compute_dice_iou
+
+
+class ModelEMA:
+    """Exponential Moving Average over trainable parameters only (skips frozen BERT)."""
+
+    def __init__(self, model: nn.Module, decay: float = 0.995) -> None:
+        self.decay = decay
+        self.steps = 0
+        self.shadow: dict[str, torch.Tensor] = {
+            name: p.detach().clone()
+            for name, p in model.named_parameters()
+            if p.requires_grad
+        }
+
+    @torch.no_grad()
+    def update(self, model: nn.Module) -> None:
+        self.steps += 1
+        d = min(self.decay, (1.0 + self.steps) / (10.0 + self.steps))
+        for name, p in model.named_parameters():
+            if p.requires_grad and name in self.shadow:
+                self.shadow[name].mul_(d).add_(p.detach(), alpha=1.0 - d)
+
+    @contextmanager
+    def apply_to(self, model: nn.Module):
+        backup: dict[str, torch.Tensor] = {}
+        for name, p in model.named_parameters():
+            if p.requires_grad and name in self.shadow:
+                backup[name] = p.detach().clone()
+                p.data.copy_(self.shadow[name])
+        try:
+            yield
+        finally:
+            for name, p in model.named_parameters():
+                if name in backup:
+                    p.data.copy_(backup[name])
 
 
 def set_seed(seed: int) -> None:
@@ -138,6 +174,7 @@ def evaluate(
     criterion: nn.Module,
     device: torch.device,
     desc: str = "Val",
+    use_tta: bool = False,
 ) -> dict[str, float]:
     model.eval()
     total_loss, count = 0.0, 0
@@ -150,6 +187,12 @@ def evaluate(
         input_ids, attn_mask = tokenize_batch(batch["text"], tokenizer, max_token_len, device)
 
         logits = model(images, input_ids=input_ids, attention_mask=attn_mask)
+        if use_tta:
+            flipped_texts = [swap_left_right(t) for t in batch["text"]]
+            f_ids, f_mask = tokenize_batch(flipped_texts, tokenizer, max_token_len, device)
+            logits_flip = model(torch.flip(images, dims=[3]), input_ids=f_ids, attention_mask=f_mask)
+            logits = 0.5 * (logits + torch.flip(logits_flip, dims=[3]))
+
         loss = criterion(logits, masks)
         meter.update(logits, masks)
 
@@ -214,15 +257,19 @@ def train_and_eval(cfg: dict, tag: str) -> None:
     scheduler = build_scheduler(optimizer, tcfg)
     scaler = torch.amp.GradScaler("cuda", enabled=use_amp)
 
+    ema_decay = float(tcfg.get("ema_decay", 0.995))
+    ema = ModelEMA(model, decay=ema_decay) if ema_decay > 0 else None
+
     trainable_m = sum(p.numel() for p in model.parameters() if p.requires_grad) / 1e6
     frozen_m = sum(p.numel() for p in model.parameters() if not p.requires_grad) / 1e6
     logger.info(
-        f"  Device: {device} | AMP: {use_amp} | Trainable: {trainable_m:.2f}M | Frozen: {frozen_m:.2f}M"
+        f"  Device: {device} | AMP: {use_amp} | EMA: {ema_decay if ema else 'off'} | "
+        f"Trainable: {trainable_m:.2f}M | Frozen: {frozen_m:.2f}M"
     )
     logger.info(f"  Samples: Train={len(train_loader.dataset)} | Val={len(val_loader.dataset)}")
     logger.info("-" * 84)
 
-    best_dice = 0.0
+    best_score = 0.0
     no_improve = 0
     patience = int(tcfg.get("patience", 25))
     grad_clip = float(tcfg.get("grad_clip", 1.0))
@@ -255,6 +302,8 @@ def train_and_eval(cfg: dict, tag: str) -> None:
                 nn.utils.clip_grad_norm_(model.parameters(), grad_clip)
             scaler.step(optimizer)
             scaler.update()
+            if ema is not None:
+                ema.update(model)
 
             logits = outputs["logits"] if isinstance(outputs, dict) else outputs
             dice, _ = compute_dice_iou(logits.detach(), masks)
@@ -269,12 +318,21 @@ def train_and_eval(cfg: dict, tag: str) -> None:
             )
 
         scheduler.step()
-        val_metrics = evaluate(
-            model, val_loader, tokenizer, max_token_len, criterion, device,
-            desc=f"Epoch {epoch:03d}/{tcfg['epochs']} [Val]  ",
-        )
+        if ema is not None:
+            with ema.apply_to(model):
+                val_metrics = evaluate(
+                    model, val_loader, tokenizer, max_token_len, criterion, device,
+                    desc=f"Epoch {epoch:03d}/{tcfg['epochs']} [Val]  ",
+                )
+        else:
+            val_metrics = evaluate(
+                model, val_loader, tokenizer, max_token_len, criterion, device,
+                desc=f"Epoch {epoch:03d}/{tcfg['epochs']} [Val]  ",
+            )
+
         elapsed = time.time() - t0
-        is_best = val_metrics["dice"] > best_dice
+        val_score = 0.5 * (val_metrics["dice"] + val_metrics["gdice"])
+        is_best = val_score > best_score
         star = " ★ BEST" if is_best else ""
 
         logger.info(
@@ -285,10 +343,22 @@ def train_and_eval(cfg: dict, tag: str) -> None:
         )
 
         if is_best:
-            best_dice = val_metrics["dice"]
+            best_score = val_score
             no_improve = 0
+            if ema is not None:
+                with ema.apply_to(model):
+                    state = {k: v.cpu() for k, v in model.state_dict().items()}
+            else:
+                state = {k: v.cpu() for k, v in model.state_dict().items()}
             torch.save(
-                {"epoch": epoch, "model": model.state_dict(), "val_dice": best_dice, "config": cfg},
+                {
+                    "epoch": epoch,
+                    "model": state,
+                    "val_dice": val_metrics["dice"],
+                    "val_gdice": val_metrics["gdice"],
+                    "val_score": best_score,
+                    "config": cfg,
+                },
                 best_ckpt,
             )
         else:
@@ -315,10 +385,20 @@ def train_and_eval(cfg: dict, tag: str) -> None:
         )
         logger.info("=" * 84)
         logger.info(
-            f"  [TEST] best_epoch={ckpt['epoch']:03d} | "
+            f"  [TEST]     best_epoch={ckpt['epoch']:03d} | "
             f"dice={test_metrics['dice']:.4f} | gdice={test_metrics['gdice']:.4f} | "
             f"iou={test_metrics['iou']:.4f} | giou={test_metrics['giou']:.4f}"
         )
+        if bool(tcfg.get("use_tta", True)):
+            tta_metrics = evaluate(
+                model, test_loader, tokenizer, max_token_len, criterion, device,
+                desc="[Test+TTA]", use_tta=True,
+            )
+            logger.info(
+                f"  [TEST+TTA] best_epoch={ckpt['epoch']:03d} | "
+                f"dice={tta_metrics['dice']:.4f} | gdice={tta_metrics['gdice']:.4f} | "
+                f"iou={tta_metrics['iou']:.4f} | giou={tta_metrics['giou']:.4f}"
+            )
         logger.info("=" * 84)
 
 
@@ -344,8 +424,14 @@ def eval_only(cfg: dict, ckpt_path: str) -> None:
         num_workers=dcfg["num_workers"],
         imagenet_norm=bool(dcfg.get("imagenet_norm", True)),
     )
-    metrics = evaluate(model, test_loader, tokenizer, int(dcfg.get("max_token_len", 32)), criterion, device)
-    print(f"[EVAL] ckpt={ckpt_path} | dice={metrics['dice']:.4f} | iou={metrics['iou']:.4f}")
+    metrics = evaluate(
+        model, test_loader, tokenizer, int(dcfg.get("max_token_len", 32)), criterion, device,
+        desc="[Eval]", use_tta=bool(tcfg.get("use_tta", False)),
+    )
+    print(
+        f"[EVAL] ckpt={ckpt_path} | dice={metrics['dice']:.4f} | gdice={metrics['gdice']:.4f} | "
+        f"iou={metrics['iou']:.4f} | giou={metrics['giou']:.4f}"
+    )
 
 
 def dry_run(cfg: dict) -> None:
