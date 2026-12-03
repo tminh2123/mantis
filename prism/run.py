@@ -10,6 +10,7 @@ import math
 import os
 import random
 import tempfile
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -21,6 +22,7 @@ import torch
 import torch.nn as nn
 import yaml
 from torch.optim.lr_scheduler import LambdaLR
+from tqdm import tqdm
 from transformers import AutoTokenizer
 
 from datasets import get_dataloader
@@ -135,12 +137,14 @@ def evaluate(
     max_token_len: int,
     criterion: nn.Module,
     device: torch.device,
+    desc: str = "Val",
 ) -> dict[str, float]:
     model.eval()
     total_loss, count = 0.0, 0
     meter = SegmentationMetricMeter()
 
-    for batch in loader:
+    pbar = tqdm(loader, desc=desc, leave=False, dynamic_ncols=True)
+    for batch in pbar:
         images = batch["image"].to(device, non_blocking=True)
         masks = batch["mask"].to(device, non_blocking=True)
         input_ids, attn_mask = tokenize_batch(batch["text"], tokenizer, max_token_len, device)
@@ -152,6 +156,8 @@ def evaluate(
         bsz = images.size(0)
         total_loss += loss.item() * bsz
         count += bsz
+        cur = meter.compute()
+        pbar.set_postfix(loss=f"{total_loss / max(1, count):.4f}", dice=f"{cur['dice']:.4f}")
 
     metrics = meter.compute()
     metrics["loss"] = total_loss / max(1, count)
@@ -168,7 +174,9 @@ def train_and_eval(cfg: dict, tag: str) -> None:
     best_ckpt = ckpt_dir / f"{dataset_name}_{tag}_best.pth"
 
     logger = setup_logger(out_root / "logs" / f"{dataset_name}_{tag}.log")
-    logger.info(f"Prism Training | dataset={dataset_name} | tag={tag} | {datetime.now():%Y-%m-%d %H:%M:%S}")
+    logger.info("=" * 84)
+    logger.info(f"  PRISM TRAINING | dataset={dataset_name} | tag={tag} | {datetime.now():%Y-%m-%d %H:%M:%S}")
+    logger.info("=" * 84)
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     use_amp = bool(tcfg.get("amp", True)) and device.type == "cuda"
@@ -209,9 +217,10 @@ def train_and_eval(cfg: dict, tag: str) -> None:
     trainable_m = sum(p.numel() for p in model.parameters() if p.requires_grad) / 1e6
     frozen_m = sum(p.numel() for p in model.parameters() if not p.requires_grad) / 1e6
     logger.info(
-        f"Device: {device} | AMP: {use_amp} | Trainable: {trainable_m:.2f}M | Frozen: {frozen_m:.2f}M"
+        f"  Device: {device} | AMP: {use_amp} | Trainable: {trainable_m:.2f}M | Frozen: {frozen_m:.2f}M"
     )
-    logger.info(f"Train samples: {len(train_loader.dataset)} | Val samples: {len(val_loader.dataset)}")
+    logger.info(f"  Samples: Train={len(train_loader.dataset)} | Val={len(val_loader.dataset)}")
+    logger.info("-" * 84)
 
     best_dice = 0.0
     no_improve = 0
@@ -219,10 +228,18 @@ def train_and_eval(cfg: dict, tag: str) -> None:
     grad_clip = float(tcfg.get("grad_clip", 1.0))
 
     for epoch in range(1, tcfg["epochs"] + 1):
+        t0 = time.time()
         model.train()
         tr_loss, tr_dice, tr_count = 0.0, 0.0, 0
+        cur_lr = optimizer.param_groups[-1]["lr"]
 
-        for batch in train_loader:
+        pbar = tqdm(
+            train_loader,
+            desc=f"Epoch {epoch:03d}/{tcfg['epochs']} [Train]",
+            leave=False,
+            dynamic_ncols=True,
+        )
+        for batch in pbar:
             images = batch["image"].to(device, non_blocking=True)
             masks = batch["mask"].to(device, non_blocking=True)
             input_ids, attn_mask = tokenize_batch(batch["text"], tokenizer, max_token_len, device)
@@ -245,26 +262,35 @@ def train_and_eval(cfg: dict, tag: str) -> None:
             tr_loss += loss.item() * bsz
             tr_dice += dice * bsz
             tr_count += bsz
+            pbar.set_postfix(
+                loss=f"{tr_loss / max(1, tr_count):.4f}",
+                dice=f"{tr_dice / max(1, tr_count):.4f}",
+                lr=f"{cur_lr:.1e}",
+            )
 
-        cur_lr = optimizer.param_groups[-1]["lr"]
         scheduler.step()
-        val_metrics = evaluate(model, val_loader, tokenizer, max_token_len, criterion, device)
+        val_metrics = evaluate(
+            model, val_loader, tokenizer, max_token_len, criterion, device,
+            desc=f"Epoch {epoch:03d}/{tcfg['epochs']} [Val]  ",
+        )
+        elapsed = time.time() - t0
+        is_best = val_metrics["dice"] > best_dice
+        star = " ★ BEST" if is_best else ""
 
         logger.info(
-            f"Epoch {epoch:03d}/{tcfg['epochs']} (lr={cur_lr:.2e}) | "
-            f"tr_loss={tr_loss / max(1, tr_count):.4f} tr_dice={tr_dice / max(1, tr_count):.4f} | "
-            f"val_loss={val_metrics['loss']:.4f} val_dice={val_metrics['dice']:.4f} "
-            f"val_gdice={val_metrics['gdice']:.4f} val_iou={val_metrics['iou']:.4f}"
+            f"Ep {epoch:03d}/{tcfg['epochs']} ({elapsed:4.1f}s | lr={cur_lr:.1e}) | "
+            f"Tr: loss={tr_loss / max(1, tr_count):.4f} dice={tr_dice / max(1, tr_count):.4f} | "
+            f"Val: loss={val_metrics['loss']:.4f} dice={val_metrics['dice']:.4f} "
+            f"gdice={val_metrics['gdice']:.4f} iou={val_metrics['iou']:.4f}{star}"
         )
 
-        if val_metrics["dice"] > best_dice:
+        if is_best:
             best_dice = val_metrics["dice"]
             no_improve = 0
             torch.save(
                 {"epoch": epoch, "model": model.state_dict(), "val_dice": best_dice, "config": cfg},
                 best_ckpt,
             )
-            logger.info(f"  -> Saved new best checkpoint: {best_ckpt} (val_dice={best_dice:.4f})")
         else:
             no_improve += 1
             if no_improve >= patience:
@@ -284,12 +310,16 @@ def train_and_eval(cfg: dict, tag: str) -> None:
             num_workers=dcfg["num_workers"],
             imagenet_norm=imagenet_norm,
         )
-        test_metrics = evaluate(model, test_loader, tokenizer, max_token_len, criterion, device)
-        logger.info(
-            f"[TEST] best_epoch={ckpt['epoch']} | "
-            f"test_dice={test_metrics['dice']:.4f} test_gdice={test_metrics['gdice']:.4f} | "
-            f"test_iou={test_metrics['iou']:.4f} test_giou={test_metrics['giou']:.4f}"
+        test_metrics = evaluate(
+            model, test_loader, tokenizer, max_token_len, criterion, device, desc="[Test] "
         )
+        logger.info("=" * 84)
+        logger.info(
+            f"  [TEST] best_epoch={ckpt['epoch']:03d} | "
+            f"dice={test_metrics['dice']:.4f} | gdice={test_metrics['gdice']:.4f} | "
+            f"iou={test_metrics['iou']:.4f} | giou={test_metrics['giou']:.4f}"
+        )
+        logger.info("=" * 84)
 
 
 def eval_only(cfg: dict, ckpt_path: str) -> None:
