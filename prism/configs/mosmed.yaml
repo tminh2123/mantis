@@ -1,0 +1,40 @@
+# Prism Configuration - MosMedData+ Dataset
+# Usage:
+#   python run.py --config configs/mosmed.yaml --tag prism_mosmed
+
+project:
+  name: prism
+  dataset: mosmed
+  seed: 922
+
+data:
+  train_dir: "../../../dataset/MosMedDataPlus/Train_Folder"
+  val_dir: "../../../dataset/MosMedDataPlus/Val_Folder"
+  test_dir: "../../../dataset/MosMedDataPlus/Test_Folder"
+  image_size: 224
+  num_workers: 4
+  max_token_len: 24
+  imagenet_norm: true
+
+model:
+  vision_type: "facebook/convnext-tiny-224"
+  bert_type: "microsoft/BiomedNLP-BiomedBERT-base-uncased-abstract-fulltext"
+  pretrained: true
+  num_classes: 1
+  bilinear: false
+  deep_supervision: true
+  align_dim: 256
+
+train:
+  epochs: 200
+  batch_size: 16
+  lr: 2.0e-4
+  backbone_lr_scale: 0.1
+  weight_decay: 1.0e-4
+  bce_weight: 0.5
+  ds_weights: [1.0, 0.4, 0.2, 0.1]
+  align_weight: 0.1
+  grad_clip: 1.0
+  patience: 25
+  amp: true
+  output_dir: "output"

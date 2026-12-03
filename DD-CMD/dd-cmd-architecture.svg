@@ -1,0 +1,197 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1320 780" width="1320" height="780" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#475569"/>
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#2563eb"/>
+    </marker>
+    <marker id="arrow-purple" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#7c3aed"/>
+    </marker>
+    <marker id="arrow-teal" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#0d9488"/>
+    </marker>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1320" height="780" fill="#f8fafc"/>
+
+  <!-- Header -->
+  <text x="40" y="42" font-size="22" font-weight="700" fill="#0f172a">DD-CMD Architecture — Dual-Domain Cross-Modal Decoding</text>
+  <text x="40" y="65" font-size="13" fill="#475569">TextGuidedSegmentationModel (net/model.py) &amp; TextConditionedDecoder (net/decoder.py) • Input 224×224</text>
+
+  <!-- Legend -->
+  <g transform="translate(810, 26)">
+    <rect x="0" y="0" width="14" height="14" rx="3" fill="#dbeafe" stroke="#2563eb" stroke-width="1.5"/>
+    <text x="20" y="11" font-size="12" fill="#334155">Vision / Skip</text>
+    <rect x="115" y="0" width="14" height="14" rx="3" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.5"/>
+    <text x="135" y="11" font-size="12" fill="#334155">Text (Frozen)</text>
+    <rect x="235" y="0" width="14" height="14" rx="3" fill="#ccfbf1" stroke="#0d9488" stroke-width="1.5"/>
+    <text x="255" y="11" font-size="12" fill="#334155">Dual-Domain Decoder</text>
+    <rect x="400" y="0" width="14" height="14" rx="3" fill="#fef3c7" stroke="#d97706" stroke-width="1.5"/>
+    <text x="420" y="11" font-size="12" fill="#334155">Hi-Res Refine</text>
+  </g>
+
+  <!-- ==================== SECTION 1: MAIN PIPELINE ==================== -->
+  <rect x="32" y="88" width="1256" height="410" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+  <text x="48" y="112" font-size="12" font-weight="700" letter-spacing="0.05em" fill="#64748b">OVERALL PIPELINE</text>
+
+  <!-- Input Image -->
+  <rect x="52" y="178" width="130" height="72" rx="8" fill="#f1f5f9" stroke="#64748b" stroke-width="1.5"/>
+  <text x="117" y="206" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">Input Image</text>
+  <text x="117" y="224" text-anchor="middle" font-size="11.5" font-family="ui-monospace, Menlo, monospace" fill="#475569">(B, 3, 224, 224)</text>
+  <text x="117" y="240" text-anchor="middle" font-size="10.5" fill="#64748b">1-ch repeated to 3</text>
+
+  <!-- Shallow Skips -->
+  <rect x="232" y="124" width="168" height="44" rx="7" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.4"/>
+  <text x="316" y="143" text-anchor="middle" font-size="12" font-weight="600" fill="#1e3a8a">shallow224 (Conv 3×3)</text>
+  <text x="316" y="159" text-anchor="middle" font-size="11" font-family="ui-monospace, Menlo, monospace" fill="#1d4ed8">skip224: (B, 24, 224, 224)</text>
+
+  <rect x="232" y="182" width="168" height="44" rx="7" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.4"/>
+  <text x="316" y="201" text-anchor="middle" font-size="12" font-weight="600" fill="#1e3a8a">shallow112 (Conv s=2)</text>
+  <text x="316" y="217" text-anchor="middle" font-size="11" font-family="ui-monospace, Menlo, monospace" fill="#1d4ed8">skip112: (B, 48, 112, 112)</text>
+
+  <!-- VisionEncoder -->
+  <rect x="232" y="244" width="168" height="122" rx="8" fill="#dbeafe" stroke="#2563eb" stroke-width="1.8"/>
+  <text x="316" y="266" text-anchor="middle" font-size="13" font-weight="700" fill="#1e3a8a">VisionEncoder</text>
+  <text x="316" y="282" text-anchor="middle" font-size="11" fill="#1e40af">ConvNeXt-Tiny (trainable)</text>
+  <line x1="246" y1="291" x2="386" y2="291" stroke="#93c5fd" stroke-width="1"/>
+  <text x="316" y="308" text-anchor="middle" font-size="11" font-family="ui-monospace, Menlo, monospace" fill="#1e3a8a">f0: 56×56 × 96</text>
+  <text x="316" y="324" text-anchor="middle" font-size="11" font-family="ui-monospace, Menlo, monospace" fill="#1e3a8a">f1: 28×28 × 192</text>
+  <text x="316" y="340" text-anchor="middle" font-size="11" font-family="ui-monospace, Menlo, monospace" fill="#1e3a8a">f2: 14×14 × 384</text>
+  <text x="316" y="356" text-anchor="middle" font-size="11" font-family="ui-monospace, Menlo, monospace" fill="#1e3a8a">f3:  7×7  × 768 (os32)</text>
+
+  <!-- Input Text + FrozenTextEncoder -->
+  <rect x="52" y="404" width="130" height="58" rx="8" fill="#f1f5f9" stroke="#64748b" stroke-width="1.5"/>
+  <text x="117" y="428" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">Clinical Text</text>
+  <text x="117" y="446" text-anchor="middle" font-size="11" font-family="ui-monospace, Menlo, monospace" fill="#475569">input_ids, mask</text>
+
+  <rect x="232" y="396" width="168" height="74" rx="8" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.8"/>
+  <text x="316" y="419" text-anchor="middle" font-size="13" font-weight="700" fill="#4c1d95">FrozenTextEncoder</text>
+  <text x="316" y="436" text-anchor="middle" font-size="11" fill="#5b21b6">BiomedBERT (frozen)</text>
+  <text x="316" y="454" text-anchor="middle" font-size="11" font-family="ui-monospace, Menlo, monospace" fill="#4c1d95">txt_last: (B, L, 768)</text>
+
+  <!-- Arrows from Inputs to Encoders -->
+  <path d="M 182 200 L 206 200 L 206 146 L 230 146" fill="none" stroke="#2563eb" stroke-width="1.6" marker-end="url(#arrow-blue)"/>
+  <path d="M 182 204 L 230 204" fill="none" stroke="#2563eb" stroke-width="1.6" marker-end="url(#arrow-blue)"/>
+  <path d="M 182 222 L 206 222 L 206 305 L 230 305" fill="none" stroke="#2563eb" stroke-width="1.6" marker-end="url(#arrow-blue)"/>
+  <path d="M 182 433 L 230 433" fill="none" stroke="#7c3aed" stroke-width="1.6" marker-end="url(#arrow-purple)"/>
+
+  <!-- ==================== 3 DUAL-DOMAIN DECODERS ==================== -->
+  <!-- decoder16 -->
+  <rect x="462" y="264" width="138" height="92" rx="8" fill="#ccfbf1" stroke="#0d9488" stroke-width="1.8"/>
+  <text x="531" y="286" text-anchor="middle" font-size="13" font-weight="700" fill="#134e4a">decoder16</text>
+  <text x="531" y="303" text-anchor="middle" font-size="11" fill="#115e59">Dual-Domain Block</text>
+  <text x="531" y="321" text-anchor="middle" font-size="11" font-family="ui-monospace, Menlo, monospace" fill="#0f766e">7×7 (768) → 14×14</text>
+  <text x="531" y="337" text-anchor="middle" font-size="11" font-family="ui-monospace, Menlo, monospace" fill="#0f766e">out: 384 • txt_len=24</text>
+
+  <!-- decoder8 -->
+  <rect x="634" y="264" width="138" height="92" rx="8" fill="#ccfbf1" stroke="#0d9488" stroke-width="1.8"/>
+  <text x="703" y="286" text-anchor="middle" font-size="13" font-weight="700" fill="#134e4a">decoder8</text>
+  <text x="703" y="303" text-anchor="middle" font-size="11" fill="#115e59">Dual-Domain Block</text>
+  <text x="703" y="321" text-anchor="middle" font-size="11" font-family="ui-monospace, Menlo, monospace" fill="#0f766e">14×14 (384) → 28×28</text>
+  <text x="703" y="337" text-anchor="middle" font-size="11" font-family="ui-monospace, Menlo, monospace" fill="#0f766e">out: 192 • txt_len=12</text>
+
+  <!-- decoder4 -->
+  <rect x="806" y="264" width="138" height="92" rx="8" fill="#ccfbf1" stroke="#0d9488" stroke-width="1.8"/>
+  <text x="875" y="286" text-anchor="middle" font-size="13" font-weight="700" fill="#134e4a">decoder4</text>
+  <text x="875" y="303" text-anchor="middle" font-size="11" fill="#115e59">Dual-Domain Block</text>
+  <text x="875" y="321" text-anchor="middle" font-size="11" font-family="ui-monospace, Menlo, monospace" fill="#0f766e">28×28 (192) → 56×56</text>
+  <text x="875" y="337" text-anchor="middle" font-size="11" font-family="ui-monospace, Menlo, monospace" fill="#0f766e">out: 96 • txt_len=9</text>
+
+  <!-- Vision -> Decoders arrows -->
+  <path d="M 400 352 L 430 352 L 430 310 L 460 310" fill="none" stroke="#2563eb" stroke-width="1.8" marker-end="url(#arrow-blue)"/>
+  <!-- Skip f2 -> decoder16 -->
+  <path d="M 400 338 L 444 338 L 444 250 L 531 250 L 531 262" fill="none" stroke="#3b82f6" stroke-width="1.3" stroke-dasharray="4 3" marker-end="url(#arrow-blue)"/>
+  <!-- Skip f1 -> decoder8 -->
+  <path d="M 400 322 L 436 322 L 436 242 L 703 242 L 703 262" fill="none" stroke="#3b82f6" stroke-width="1.3" stroke-dasharray="4 3" marker-end="url(#arrow-blue)"/>
+  <!-- Skip f0 -> decoder4 -->
+  <path d="M 400 306 L 428 306 L 428 234 L 875 234 L 875 262" fill="none" stroke="#3b82f6" stroke-width="1.3" stroke-dasharray="4 3" marker-end="url(#arrow-blue)"/>
+
+  <!-- Decoder chain arrows -->
+  <path d="M 600 310 L 632 310" fill="none" stroke="#0d9488" stroke-width="1.8" marker-end="url(#arrow-teal)"/>
+  <path d="M 772 310 L 804 310" fill="none" stroke="#0d9488" stroke-width="1.8" marker-end="url(#arrow-teal)"/>
+
+  <!-- Text bus along bottom to all decoders and refines -->
+  <path d="M 400 433 L 1046 433 L 1046 350" fill="none" stroke="#7c3aed" stroke-width="1.6" marker-end="url(#arrow-purple)"/>
+  <path d="M 531 433 L 531 358" fill="none" stroke="#7c3aed" stroke-width="1.5" marker-end="url(#arrow-purple)"/>
+  <path d="M 703 433 L 703 358" fill="none" stroke="#7c3aed" stroke-width="1.5" marker-end="url(#arrow-purple)"/>
+  <path d="M 875 433 L 875 358" fill="none" stroke="#7c3aed" stroke-width="1.5" marker-end="url(#arrow-purple)"/>
+  <path d="M 1046 433 L 1175 433 L 1175 350" fill="none" stroke="#7c3aed" stroke-width="1.5" marker-end="url(#arrow-purple)"/>
+  <text x="680" y="450" text-anchor="middle" font-size="11" fill="#6d28d9">txt_last (768-d) conditioning</text>
+
+  <!-- ==================== HIGH-RES REFINEMENT & OUTPUT ==================== -->
+  <!-- refine2 -->
+  <rect x="982" y="264" width="128" height="84" rx="8" fill="#fef3c7" stroke="#d97706" stroke-width="1.8"/>
+  <text x="1046" y="286" text-anchor="middle" font-size="13" font-weight="700" fill="#78350f">refine2</text>
+  <text x="1046" y="303" text-anchor="middle" font-size="11" fill="#92400e">Hi-Res + FiLM</text>
+  <text x="1046" y="321" text-anchor="middle" font-size="11" font-family="ui-monospace, Menlo, monospace" fill="#b45309">56→112 (ch: 48)</text>
+  <text x="1046" y="337" text-anchor="middle" font-size="10.5" fill="#92400e">+ skip112</text>
+
+  <!-- refine1 -->
+  <rect x="1136" y="264" width="128" height="84" rx="8" fill="#fef3c7" stroke="#d97706" stroke-width="1.8"/>
+  <text x="1200" y="286" text-anchor="middle" font-size="13" font-weight="700" fill="#78350f">refine1</text>
+  <text x="1200" y="303" text-anchor="middle" font-size="11" fill="#92400e">Hi-Res + FiLM</text>
+  <text x="1200" y="321" text-anchor="middle" font-size="11" font-family="ui-monospace, Menlo, monospace" fill="#b45309">112→224 (ch: 24)</text>
+  <text x="1200" y="337" text-anchor="middle" font-size="10.5" fill="#92400e">+ skip224</text>
+
+  <!-- decoder4 -> refine2 -> refine1 -->
+  <path d="M 944 310 L 980 310" fill="none" stroke="#475569" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <path d="M 1110 306 L 1134 306" fill="none" stroke="#475569" stroke-width="1.8" marker-end="url(#arrow)"/>
+
+  <!-- Shallow skip connections to refine2 / refine1 -->
+  <path d="M 400 204 L 1046 204 L 1046 262" fill="none" stroke="#3b82f6" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#arrow-blue)"/>
+  <path d="M 400 146 L 1200 146 L 1200 262" fill="none" stroke="#3b82f6" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#arrow-blue)"/>
+
+  <!-- Output Head -->
+  <rect x="1136" y="388" width="128" height="58" rx="8" fill="#0f172a" stroke="#0f172a" stroke-width="1.5"/>
+  <text x="1200" y="411" text-anchor="middle" font-size="12.5" font-weight="700" fill="#f8fafc">UnetOutBlock</text>
+  <text x="1200" y="429" text-anchor="middle" font-size="11" font-family="ui-monospace, Menlo, monospace" fill="#94a3b8">Mask (B, 1, 224, 224)</text>
+  <path d="M 1228 348 L 1228 386" fill="none" stroke="#475569" stroke-width="1.8" marker-end="url(#arrow)"/>
+
+  <!-- ==================== SECTION 2: INSIDE TextConditionedDecoder ==================== -->
+  <rect x="32" y="518" width="1256" height="232" rx="10" fill="#ffffff" stroke="#0d9488" stroke-width="1.5"/>
+  <text x="48" y="544" font-size="12" font-weight="700" letter-spacing="0.05em" fill="#0f766e">INSIDE EACH DUAL-DOMAIN BLOCK: TextConditionedDecoder (net/decoder.py)</text>
+
+  <!-- Input vis -->
+  <rect x="52" y="608" width="122" height="68" rx="8" fill="#f1f5f9" stroke="#64748b" stroke-width="1.4"/>
+  <text x="113" y="636" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0f172a">vis_tokens</text>
+  <text x="113" y="655" text-anchor="middle" font-size="11" font-family="ui-monospace, Menlo, monospace" fill="#475569">(B, H·W, C_in)</text>
+
+  <!-- Step 1: TextGuidedAttention -->
+  <rect x="218" y="564" width="320" height="156" rx="8" fill="#f0fdfa" stroke="#0d9488" stroke-width="1.6"/>
+  <text x="378" y="586" text-anchor="middle" font-size="13" font-weight="700" fill="#134e4a">1. TextGuidedAttention (Spatial Domain)</text>
+  <text x="234" y="610" font-size="11.5" fill="#1e293b">• <tspan font-weight="600">LocalConvMixer</tspan>: DW 3×3 + PW 1×1 + BN + GELU</text>
+  <text x="234" y="630" font-size="11.5" fill="#1e293b">• <tspan font-weight="600">Text Resample</tspan>: Linear interp → out_text_len</text>
+  <text x="234" y="650" font-size="11.5" fill="#1e293b">• <tspan font-weight="600">Cross-Attention</tspan>: 4-head MHA (Q=vis, KV=txt)</text>
+  <text x="234" y="670" font-size="11.5" fill="#1e293b">• <tspan font-weight="600">Adaptive Gate</tspan>: g = σ(MLP([vis_pool, txt_pool]))</text>
+  <text x="234" y="692" font-size="11" font-family="ui-monospace, Menlo, monospace" fill="#0f766e">x = LN(vis + scale·g·attn) → + FFN → LN</text>
+
+  <!-- Step 2: FrequencyTextModulation -->
+  <rect x="582" y="564" width="330" height="156" rx="8" fill="#f0fdfa" stroke="#0d9488" stroke-width="1.6"/>
+  <text x="747" y="586" text-anchor="middle" font-size="13" font-weight="700" fill="#134e4a">2. FrequencyTextModulation (DCT Domain)</text>
+  <text x="598" y="610" font-size="11.5" fill="#1e293b">• Reshape tokens → 2D map <tspan font-family="ui-monospace, Menlo, monospace">(B, C, H, W)</tspan></text>
+  <text x="598" y="630" font-size="11.5" fill="#1e293b">• <tspan font-weight="600">DCT2d</tspan>: Orthonormal 2D DCT-II transform</text>
+  <text x="598" y="650" font-size="11.5" fill="#1e293b">• <tspan font-weight="600">Spectral Energy</tspan>: mean(freq² · σ(freq_gate))</text>
+  <text x="598" y="670" font-size="11.5" fill="#1e293b">• <tspan font-weight="600">FiLM Cond</tspan>: MLP([freq_energy, txt_vec]) → γ, β</text>
+  <text x="598" y="692" font-size="11" font-family="ui-monospace, Menlo, monospace" fill="#0f766e">out = LN(flatten(x · (1 + tanh γ) + tanh β))</text>
+
+  <!-- Step 3: UnetrUpBlock -->
+  <rect x="956" y="584" width="210" height="116" rx="8" fill="#ecfeff" stroke="#0891b2" stroke-width="1.6"/>
+  <text x="1061" y="608" text-anchor="middle" font-size="13" font-weight="700" fill="#164e63">3. UnetrUpBlock</text>
+  <text x="1061" y="626" text-anchor="middle" font-size="11" fill="#155e75">(MONAI 2D Upsample)</text>
+  <text x="1061" y="648" text-anchor="middle" font-size="11" font-family="ui-monospace, Menlo, monospace" fill="#0e7490">vis (H×W) ↑ 2× + skip (2H×2W)</text>
+  <text x="1061" y="668" text-anchor="middle" font-size="11" font-family="ui-monospace, Menlo, monospace" fill="#0e7490">→ (B, 4·H·W, C_out)</text>
+
+  <!-- Output -->
+  <rect x="1196" y="610" width="76" height="64" rx="8" fill="#f1f5f9" stroke="#64748b" stroke-width="1.4"/>
+  <text x="1234" y="638" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">Next</text>
+  <text x="1234" y="655" text-anchor="middle" font-size="11" fill="#475569">Stage</text>
+
+  <!-- Inset arrows -->
+  <path d="M 174 642 L 216 642" fill="none" stroke="#475569" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <path d="M 538 642 L 580 642" fill="none" stroke="#0d9488" stroke-width="1.8" marker-end="url(#arrow-teal)"/>
+  <path d="M 912 642 L 954 642" fill="none" stroke="#0d9488" stroke-width="1.8" marker-end="url(#arrow-teal)"/>
+  <path d="M 1166 642 L 1194 642" fill="none" stroke="#475569" stroke-width="1.8" marker-end="url(#arrow)"/>
+</svg>

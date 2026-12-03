@@ -231,3 +231,7 @@ TMF-Seg/data/
 **/medklip_checkpoints/
 MedKLIP/
 ~$*
+
+# Packed Gemini context files
+contexts/
+*_context.md

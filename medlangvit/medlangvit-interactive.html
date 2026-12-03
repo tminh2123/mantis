@@ -1,0 +1,1577 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MedLangViT Paper-Style Interactive Architecture</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --panel: #ffffff;
+      --panel-2: #f3f4f6;
+      --border: #cbd5e1;
+      --text: #111827;
+      --muted: #1f2937;
+      --accent: #1d6144;
+      --accent-soft: rgba(46, 125, 91, 0.12);
+      --highlight: #f59e0b;
+      --code-bg: #111827;
+      --code-text: #e2e8f0;
+    }
+    body.dark {
+      --bg: #0b0f17;
+      --panel: #131926;
+      --panel-2: #1c2436;
+      --border: #2b364d;
+      --text: #e2e8f0;
+      --muted: #cbd5e1;
+      --accent: #2dd4bf;
+      --accent-soft: rgba(45, 212, 191, 0.14);
+      --highlight: #fbbf24;
+      --code-bg: #090d14;
+      --code-text: #cbd5e1;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 9px 16px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .title-wrap h1 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+    }
+    .tabs {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--panel-2);
+      padding: 4px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+    .tab-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      padding: 5px 11px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      background: var(--accent);
+      color: #ffffff;
+    }
+    body.dark .tab-btn.active {
+      color: #052623;
+    }
+    .toolbar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    button {
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      cursor: pointer;
+      transition: 0.15s ease;
+    }
+    button:hover { border-color: var(--accent); }
+    button.primary {
+      background: var(--accent);
+      color: #ffffff;
+      border-color: var(--accent);
+    }
+    body.dark button.primary {
+      color: #052623;
+    }
+    .main {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1fr 340px;
+      min-height: 0;
+    }
+    @media (max-width: 980px) {
+      .main {
+        grid-template-columns: 1fr;
+        grid-template-rows: 58vh 1fr;
+      }
+      .inspector { border-left: none !important; border-top: 1px solid var(--border); }
+    }
+    .canvas-wrap {
+      position: relative;
+      overflow: hidden;
+      background: var(--bg);
+      cursor: grab;
+      user-select: none;
+    }
+    .canvas-wrap:active { cursor: grabbing; }
+    .canvas-hint {
+      position: absolute;
+      bottom: 12px;
+      left: 12px;
+      font-size: 11.5px;
+      color: var(--muted);
+      background: var(--panel);
+      border: 1px solid var(--border);
+      padding: 5px 10px;
+      border-radius: 6px;
+      pointer-events: none;
+      opacity: 0.92;
+    }
+    .step-pill {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      padding: 6px 10px;
+      border-radius: 8px;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.08);
+      z-index: 2;
+    }
+    .step-label {
+      font-size: 12px;
+      font-weight: 600;
+      min-width: 110px;
+      text-align: center;
+    }
+    svg.diagram-svg {
+      width: 100%;
+      height: 100%;
+      display: none;
+    }
+    svg.diagram-svg.active { display: block; }
+    .node-group {
+      cursor: pointer;
+      transition: opacity 0.2s ease, filter 0.2s ease;
+    }
+    .node-group:hover .node-box {
+      stroke-width: 2.5 !important;
+      filter: drop-shadow(0 3px 8px rgba(13, 148, 136, 0.25));
+    }
+    .node-group.active .node-box {
+      stroke: var(--highlight) !important;
+      stroke-width: 2.8 !important;
+      filter: drop-shadow(0 0 10px rgba(245, 158, 11, 0.45));
+    }
+    .node-group.dimmed { opacity: 0.28; }
+    .inspector {
+      background: var(--panel);
+      border-left: 1px solid var(--border);
+      padding: 16px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .ins-header h2 {
+      margin: 0 0 4px 0;
+      font-size: 16px;
+    }
+    .ins-tag {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--accent);
+    }
+    .card {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+    .card-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    .card p {
+      margin: 0;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    .mono-block {
+      font-family: "SF Mono", Menlo, monospace;
+      font-size: 12px;
+      line-height: 1.55;
+      background: var(--code-bg);
+      color: var(--code-text);
+      padding: 9px 10px;
+      border-radius: 6px;
+      white-space: pre-wrap;
+      margin: 0;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="title-wrap">
+      <h1>MedLangViT Architecture</h1>
+      <div class="tabs">
+        <button class="tab-btn active" id="tab-overview" onclick="switchView('overview')">1. Overall Pipeline</button>
+        <button class="tab-btn" id="tab-vision" onclick="switchView('vision')">2. CNN Encoder (DownCNN)</button>
+        <button class="tab-btn" id="tab-vit" onclick="switchView('vit')">3. Language-Vision ViT</button>
+        <button class="tab-btn" id="tab-ecsam" onclick="switchView('ecsam')">4. ECSAM Skip Fusion</button>
+        <button class="tab-btn" id="tab-decoder" onclick="switchView('decoder')">5. CNN Decoder (UpCNN)</button>
+      </div>
+    </div>
+    <div class="toolbar">
+      <button onclick="zoomBy(1.18)">Zoom +</button>
+      <button onclick="zoomBy(0.85)">Zoom −</button>
+      <button onclick="resetView()">Reset View</button>
+      <button onclick="clearWalkthrough()">Show All</button>
+      <button onclick="toggleTheme()">Light / Dark</button>
+      <button class="primary" onclick="exportSvg()">Export SVG</button>
+      <button class="primary" onclick="exportDrawio()">Export Draw.io</button>
+    </div>
+  </header>
+
+  <div class="main">
+    <div class="canvas-wrap" id="canvasWrap">
+      <div class="step-pill">
+        <button onclick="prevStep()">◀ Prev</button>
+        <span class="step-label" id="stepLabel">All Blocks</span>
+        <button class="primary" onclick="nextStep()">Next ▶</button>
+      </div>
+
+      <!-- ==================== VIEW 1: OVERALL PIPELINE ==================== -->
+      <svg id="svg-overview" class="diagram-svg active" viewBox="0 0 1440 820" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="o-arr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#4b5563"/>
+          </marker>
+          <marker id="o-b" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#24558a"/>
+          </marker>
+          <marker id="o-p" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#523382"/>
+          </marker>
+          <marker id="o-t" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#1d6144"/>
+          </marker>
+          <marker id="o-a" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#966316"/>
+          </marker>
+        </defs>
+        <g class="viewport">
+          <rect x="24" y="48" width="1392" height="744" rx="12" fill="rgba(148,163,184,0.05)" stroke="#cbd5e1" stroke-width="1.2"/>
+          <text x="44" y="72" font-size="11.5" font-weight="700" letter-spacing="0.06em" fill="#4b5563">MEDLANGVIT — DOUBLE U-SHAPE ARCHITECTURE (Double-click composite blocks for atomic views)</text>
+
+          <!-- Zone Frames -->
+          <rect x="208" y="96" width="164" height="538" rx="8" fill="rgba(36,85,138,0.03)" stroke="#b8cde3" stroke-dasharray="4 3"/>
+          <text x="290" y="114" text-anchor="middle" font-size="10.5" font-weight="700" fill="#24558a">DownCNN Encoder</text>
+
+          <rect x="424" y="96" width="164" height="452" rx="8" fill="rgba(29,97,68,0.03)" stroke="#a7d7c5" stroke-dasharray="4 3"/>
+          <text x="506" y="114" text-anchor="middle" font-size="10.5" font-weight="700" fill="#1d6144">DownViT + Bridge</text>
+
+          <rect x="632" y="96" width="164" height="452" rx="8" fill="rgba(29,97,68,0.03)" stroke="#a7d7c5" stroke-dasharray="4 3"/>
+          <text x="714" y="114" text-anchor="middle" font-size="10.5" font-weight="700" fill="#1d6144">UpViT Decoder</text>
+
+          <rect x="836" y="96" width="128" height="364" rx="8" fill="rgba(82,51,130,0.03)" stroke="#d4c4eb" stroke-dasharray="4 3"/>
+          <text x="900" y="114" text-anchor="middle" font-size="10.5" font-weight="700" fill="#523382">Reconstruct</text>
+
+          <rect x="1032" y="96" width="136" height="364" rx="8" fill="rgba(150,99,22,0.03)" stroke="#dfc184" stroke-dasharray="4 3"/>
+          <text x="1100" y="114" text-anchor="middle" font-size="10.5" font-weight="700" fill="#543606">ECSAM Skip Fusion</text>
+
+          <rect x="1216" y="96" width="176" height="538" rx="8" fill="rgba(36,85,138,0.03)" stroke="#b8cde3" stroke-dasharray="4 3"/>
+          <text x="1304" y="114" text-anchor="middle" font-size="10.5" font-weight="700" fill="#24558a">UpCNN Decoder</text>
+
+          <!-- Orthogonal Arrows -->
+          <!-- Input Image -> InConv -->
+          <path d="M 164 156 L 222 156" fill="none" stroke="#4b5563" stroke-width="1.6" marker-end="url(#o-arr)"/>
+          <!-- Clinical Text -> BioBERT -->
+          <path d="M 102 316 L 102 362" fill="none" stroke="#523382" stroke-width="1.6" marker-end="url(#o-p)"/>
+          <!-- BioBERT -> DownViT1 (via top corridor y=86) -->
+          <path d="M 164 394 L 184 394 L 184 86 L 506 86 L 506 130" fill="none" stroke="#523382" stroke-width="1.6" marker-end="url(#o-p)"/>
+          <text x="345" y="81" text-anchor="middle" font-size="10" font-family="monospace" fill="#523382">Text Embed: B×L×64</text>
+
+          <!-- DownCNN vertical chain -->
+          <path d="M 290 182 L 290 218" fill="none" stroke="#24558a" stroke-width="1.6" marker-end="url(#o-b)"/>
+          <path d="M 290 270 L 290 306" fill="none" stroke="#24558a" stroke-width="1.6" marker-end="url(#o-b)"/>
+          <path d="M 290 358 L 290 394" fill="none" stroke="#24558a" stroke-width="1.6" marker-end="url(#o-b)"/>
+          <path d="M 290 446 L 290 482" fill="none" stroke="#24558a" stroke-width="1.6" marker-end="url(#o-b)"/>
+          <path d="M 290 534 L 290 570" fill="none" stroke="#24558a" stroke-width="1.6" marker-end="url(#o-b)"/>
+
+          <!-- DownCNN -> DownViT horizontal arrows -->
+          <path d="M 358 156 L 438 156" fill="none" stroke="#24558a" stroke-width="1.5" marker-end="url(#o-b)"/>
+          <path d="M 358 244 L 438 244" fill="none" stroke="#24558a" stroke-width="1.5" marker-end="url(#o-b)"/>
+          <path d="M 358 332 L 438 332" fill="none" stroke="#24558a" stroke-width="1.5" marker-end="url(#o-b)"/>
+          <path d="M 358 420 L 438 420" fill="none" stroke="#24558a" stroke-width="1.5" marker-end="url(#o-b)"/>
+          <path d="M 358 508 L 438 508" fill="none" stroke="#24558a" stroke-width="1.5" marker-end="url(#o-b)"/>
+
+          <!-- DownViT vertical chain -->
+          <path d="M 506 182 L 506 218" fill="none" stroke="#1d6144" stroke-width="1.6" marker-end="url(#o-t)"/>
+          <path d="M 506 270 L 506 306" fill="none" stroke="#1d6144" stroke-width="1.6" marker-end="url(#o-t)"/>
+          <path d="M 506 358 L 506 394" fill="none" stroke="#1d6144" stroke-width="1.6" marker-end="url(#o-t)"/>
+          <path d="M 506 446 L 506 482" fill="none" stroke="#1d6144" stroke-width="1.6" marker-end="url(#o-t)"/>
+
+          <!-- Bridge -> UpViT base -> UpViT upward chain -->
+          <path d="M 574 508 L 646 508" fill="none" stroke="#1d6144" stroke-width="1.6" marker-end="url(#o-t)"/>
+          <path d="M 714 482 L 714 446" fill="none" stroke="#1d6144" stroke-width="1.6" marker-end="url(#o-t)"/>
+          <path d="M 714 394 L 714 358" fill="none" stroke="#1d6144" stroke-width="1.6" marker-end="url(#o-t)"/>
+          <path d="M 714 306 L 714 270" fill="none" stroke="#1d6144" stroke-width="1.6" marker-end="url(#o-t)"/>
+          <path d="M 714 218 L 714 182" fill="none" stroke="#1d6144" stroke-width="1.6" marker-end="url(#o-t)"/>
+
+          <!-- UpViT -> Recon -->
+          <path d="M 782 156 L 846 156" fill="none" stroke="#523382" stroke-width="1.5" marker-end="url(#o-p)"/>
+          <path d="M 782 244 L 846 244" fill="none" stroke="#523382" stroke-width="1.5" marker-end="url(#o-p)"/>
+          <path d="M 782 332 L 846 332" fill="none" stroke="#523382" stroke-width="1.5" marker-end="url(#o-p)"/>
+          <path d="M 782 420 L 846 420" fill="none" stroke="#523382" stroke-width="1.5" marker-end="url(#o-p)"/>
+
+          <!-- Recon -> Add (+) -->
+          <path d="M 954 156 L 986 156" fill="none" stroke="#523382" stroke-width="1.5" marker-end="url(#o-p)"/>
+          <path d="M 954 244 L 986 244" fill="none" stroke="#523382" stroke-width="1.5" marker-end="url(#o-p)"/>
+          <path d="M 954 332 L 986 332" fill="none" stroke="#523382" stroke-width="1.5" marker-end="url(#o-p)"/>
+          <path d="M 954 420 L 986 420" fill="none" stroke="#523382" stroke-width="1.5" marker-end="url(#o-p)"/>
+
+          <!-- Add (+) -> ECSAM -->
+          <path d="M 1018 156 L 1044 156" fill="none" stroke="#966316" stroke-width="1.6" marker-end="url(#o-a)"/>
+          <path d="M 1018 244 L 1044 244" fill="none" stroke="#966316" stroke-width="1.6" marker-end="url(#o-a)"/>
+          <path d="M 1018 332 L 1044 332" fill="none" stroke="#966316" stroke-width="1.6" marker-end="url(#o-a)"/>
+          <path d="M 1018 420 L 1044 420" fill="none" stroke="#966316" stroke-width="1.6" marker-end="url(#o-a)"/>
+
+          <!-- ECSAM -> UpCNN -->
+          <path d="M 1156 156 L 1236 156" fill="none" stroke="#966316" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#o-a)"/>
+          <path d="M 1156 244 L 1236 244" fill="none" stroke="#966316" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#o-a)"/>
+          <path d="M 1156 332 L 1236 332" fill="none" stroke="#966316" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#o-a)"/>
+          <path d="M 1156 420 L 1236 420" fill="none" stroke="#966316" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#o-a)"/>
+
+          <!-- Bottleneck -> UpCNN Base (bottom corridor y=664, up corridor x=1198 -> left of o_ucnn_base) -->
+          <path d="M 290 622 L 290 664 L 1198 664 L 1198 508 L 1236 508" fill="none" stroke="#24558a" stroke-width="1.8" marker-end="url(#o-b)"/>
+          <text x="744" y="657" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#24558a">Bottleneck Features: B×512×14×14</text>
+
+          <!-- UpCNN upward chain -->
+          <path d="M 1304 482 L 1304 446" fill="none" stroke="#24558a" stroke-width="1.6" marker-end="url(#o-b)"/>
+          <path d="M 1304 394 L 1304 358" fill="none" stroke="#24558a" stroke-width="1.6" marker-end="url(#o-b)"/>
+          <path d="M 1304 306 L 1304 270" fill="none" stroke="#24558a" stroke-width="1.6" marker-end="url(#o-b)"/>
+          <path d="M 1304 218 L 1304 182" fill="none" stroke="#24558a" stroke-width="1.6" marker-end="url(#o-b)"/>
+          <!-- UpCNN1 -> OutConv -->
+          <path d="M 1372 156 L 1402 156 L 1402 596 L 1372 596" fill="none" stroke="#0f172a" stroke-width="1.8" marker-end="url(#o-arr)"/>
+
+          <!-- Skip Connections: DownCNN -> Add (+) via dedicated bottom corridors (y=684, 704, 724, 744) and clear x-corridors (964..982) -->
+          <!-- InConv (222,156) -> +1 (1002,172) -->
+          <path d="M 222 156 L 200 156 L 200 684 L 964 684 L 964 190 L 1002 190 L 1002 172" fill="none" stroke="#966316" stroke-width="1.3" stroke-dasharray="4 3" marker-end="url(#o-a)"/>
+          <!-- DownCNN1 (222,244) -> +2 (1002,260) -->
+          <path d="M 222 244 L 192 244 L 192 704 L 970 704 L 970 278 L 1002 278 L 1002 260" fill="none" stroke="#966316" stroke-width="1.3" stroke-dasharray="4 3" marker-end="url(#o-a)"/>
+          <!-- DownCNN2 (222,332) -> +3 (1002,348) -->
+          <path d="M 222 332 L 184 332 L 184 724 L 976 724 L 976 366 L 1002 366 L 1002 348" fill="none" stroke="#966316" stroke-width="1.3" stroke-dasharray="4 3" marker-end="url(#o-a)"/>
+          <!-- DownCNN3 (222,420) -> +4 (1002,436) -->
+          <path d="M 222 420 L 176 420 L 176 744 L 982 744 L 982 454 L 1002 454 L 1002 436" fill="none" stroke="#966316" stroke-width="1.3" stroke-dasharray="4 3" marker-end="url(#o-a)"/>
+          <text x="600" y="762" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#966316">Multi-Scale CNN Skip Connections (224², 112², 56², 28²) → Element-wise Add (+)</text>
+
+          <!-- Nodes: Inputs & Text -->
+          <g class="node-group" data-id="o_img" onclick="selectNode('o_img')">
+            <rect class="node-box" x="40" y="122" width="124" height="68" rx="8" fill="#f3f4f6" stroke="#4b5563" stroke-width="1.6"/>
+            <text x="102" y="150" text-anchor="middle" font-size="12.5" font-weight="700" fill="#111827">Input Image</text>
+            <text x="102" y="170" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#1f2937">B×3×224×224</text>
+          </g>
+
+          <g class="node-group" data-id="o_txt" onclick="selectNode('o_txt')">
+            <rect class="node-box" x="40" y="254" width="124" height="62" rx="8" fill="#f3f4f6" stroke="#4b5563" stroke-width="1.6"/>
+            <text x="102" y="280" text-anchor="middle" font-size="12.5" font-weight="700" fill="#111827">Clinical Text</text>
+            <text x="102" y="298" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#1f2937">B×L Tokens</text>
+          </g>
+
+          <g class="node-group" data-id="o_biobert" onclick="selectNode('o_biobert')" ondblclick="switchView('vit')">
+            <rect class="node-box" x="40" y="362" width="124" height="64" rx="8" fill="#ede4f7" stroke="#523382" stroke-width="1.7"/>
+            <text x="102" y="388" text-anchor="middle" font-size="12" font-weight="700" fill="#241042">BioBERT + Proj</text>
+            <text x="102" y="407" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#351c59">B×L×64</text>
+          </g>
+
+          <!-- DownCNN Nodes -->
+          <g class="node-group" data-id="o_inconv" onclick="selectNode('o_inconv')" ondblclick="switchView('vision')">
+            <rect class="node-box" x="222" y="130" width="136" height="52" rx="7" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/>
+            <text x="290" y="152" text-anchor="middle" font-size="12" font-weight="700" fill="#0d223b">InConv</text>
+            <text x="290" y="169" text-anchor="middle" font-size="10" font-family="monospace" fill="#163252">B×64×224×224</text>
+          </g>
+          <g class="node-group" data-id="o_dcnn1" onclick="selectNode('o_dcnn1')" ondblclick="switchView('vision')">
+            <rect class="node-box" x="222" y="218" width="136" height="52" rx="7" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/>
+            <text x="290" y="240" text-anchor="middle" font-size="12" font-weight="700" fill="#0d223b">DownCNN 1</text>
+            <text x="290" y="257" text-anchor="middle" font-size="10" font-family="monospace" fill="#163252">B×128×112×112</text>
+          </g>
+          <g class="node-group" data-id="o_dcnn2" onclick="selectNode('o_dcnn2')" ondblclick="switchView('vision')">
+            <rect class="node-box" x="222" y="306" width="136" height="52" rx="7" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/>
+            <text x="290" y="328" text-anchor="middle" font-size="12" font-weight="700" fill="#0d223b">DownCNN 2</text>
+            <text x="290" y="345" text-anchor="middle" font-size="10" font-family="monospace" fill="#163252">B×256×56×56</text>
+          </g>
+          <g class="node-group" data-id="o_dcnn3" onclick="selectNode('o_dcnn3')" ondblclick="switchView('vision')">
+            <rect class="node-box" x="222" y="394" width="136" height="52" rx="7" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/>
+            <text x="290" y="416" text-anchor="middle" font-size="12" font-weight="700" fill="#0d223b">DownCNN 3</text>
+            <text x="290" y="433" text-anchor="middle" font-size="10" font-family="monospace" fill="#163252">B×512×28×28</text>
+          </g>
+          <g class="node-group" data-id="o_dcnn4" onclick="selectNode('o_dcnn4')" ondblclick="switchView('vision')">
+            <rect class="node-box" x="222" y="482" width="136" height="52" rx="7" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/>
+            <text x="290" y="504" text-anchor="middle" font-size="12" font-weight="700" fill="#0d223b">DownCNN 4</text>
+            <text x="290" y="521" text-anchor="middle" font-size="10" font-family="monospace" fill="#163252">B×512×14×14</text>
+          </g>
+          <g class="node-group" data-id="o_bottle" onclick="selectNode('o_bottle')" ondblclick="switchView('vision')">
+            <rect class="node-box" x="222" y="570" width="136" height="52" rx="7" fill="#e1ecf7" stroke="#24558a" stroke-width="1.8"/>
+            <text x="290" y="592" text-anchor="middle" font-size="12" font-weight="700" fill="#0d223b">Bottleneck</text>
+            <text x="290" y="609" text-anchor="middle" font-size="10" font-family="monospace" fill="#163252">B×512×14×14</text>
+          </g>
+
+          <!-- DownViT Nodes -->
+          <g class="node-group" data-id="o_dvit1" onclick="selectNode('o_dvit1')" ondblclick="switchView('vit')">
+            <rect class="node-box" x="438" y="130" width="136" height="52" rx="7" fill="#dff0e8" stroke="#1d6144" stroke-width="1.6"/>
+            <text x="506" y="152" text-anchor="middle" font-size="12" font-weight="700" fill="#092b1c">DownViT 1</text>
+            <text x="506" y="169" text-anchor="middle" font-size="10" font-family="monospace" fill="#12402b">B×64×14×14</text>
+          </g>
+          <g class="node-group" data-id="o_dvit2" onclick="selectNode('o_dvit2')" ondblclick="switchView('vit')">
+            <rect class="node-box" x="438" y="218" width="136" height="52" rx="7" fill="#dff0e8" stroke="#1d6144" stroke-width="1.6"/>
+            <text x="506" y="240" text-anchor="middle" font-size="12" font-weight="700" fill="#092b1c">DownViT 2</text>
+            <text x="506" y="257" text-anchor="middle" font-size="10" font-family="monospace" fill="#12402b">B×128×14×14</text>
+          </g>
+          <g class="node-group" data-id="o_dvit3" onclick="selectNode('o_dvit3')" ondblclick="switchView('vit')">
+            <rect class="node-box" x="438" y="306" width="136" height="52" rx="7" fill="#dff0e8" stroke="#1d6144" stroke-width="1.6"/>
+            <text x="506" y="328" text-anchor="middle" font-size="12" font-weight="700" fill="#092b1c">DownViT 3</text>
+            <text x="506" y="345" text-anchor="middle" font-size="10" font-family="monospace" fill="#12402b">B×256×14×14</text>
+          </g>
+          <g class="node-group" data-id="o_dvit4" onclick="selectNode('o_dvit4')" ondblclick="switchView('vit')">
+            <rect class="node-box" x="438" y="394" width="136" height="52" rx="7" fill="#dff0e8" stroke="#1d6144" stroke-width="1.6"/>
+            <text x="506" y="416" text-anchor="middle" font-size="12" font-weight="700" fill="#092b1c">DownViT 4</text>
+            <text x="506" y="433" text-anchor="middle" font-size="10" font-family="monospace" fill="#12402b">B×512×14×14</text>
+          </g>
+          <g class="node-group" data-id="o_vbridge" onclick="selectNode('o_vbridge')" ondblclick="switchView('vit')">
+            <rect class="node-box" x="438" y="482" width="136" height="52" rx="7" fill="#dff0e8" stroke="#1d6144" stroke-width="1.8"/>
+            <text x="506" y="504" text-anchor="middle" font-size="12" font-weight="700" fill="#092b1c">ViT Bridge</text>
+            <text x="506" y="521" text-anchor="middle" font-size="10" font-family="monospace" fill="#12402b">B×512×14×14</text>
+          </g>
+
+          <!-- UpViT Nodes -->
+          <g class="node-group" data-id="o_uvit1" onclick="selectNode('o_uvit1')" ondblclick="switchView('vit')">
+            <rect class="node-box" x="646" y="130" width="136" height="52" rx="7" fill="#dff0e8" stroke="#1d6144" stroke-width="1.6"/>
+            <text x="714" y="152" text-anchor="middle" font-size="12" font-weight="700" fill="#092b1c">UpViT 1</text>
+            <text x="714" y="169" text-anchor="middle" font-size="10" font-family="monospace" fill="#12402b">B×64×14×14</text>
+          </g>
+          <g class="node-group" data-id="o_uvit2" onclick="selectNode('o_uvit2')" ondblclick="switchView('vit')">
+            <rect class="node-box" x="646" y="218" width="136" height="52" rx="7" fill="#dff0e8" stroke="#1d6144" stroke-width="1.6"/>
+            <text x="714" y="240" text-anchor="middle" font-size="12" font-weight="700" fill="#092b1c">UpViT 2</text>
+            <text x="714" y="257" text-anchor="middle" font-size="10" font-family="monospace" fill="#12402b">B×128×14×14</text>
+          </g>
+          <g class="node-group" data-id="o_uvit3" onclick="selectNode('o_uvit3')" ondblclick="switchView('vit')">
+            <rect class="node-box" x="646" y="306" width="136" height="52" rx="7" fill="#dff0e8" stroke="#1d6144" stroke-width="1.6"/>
+            <text x="714" y="328" text-anchor="middle" font-size="12" font-weight="700" fill="#092b1c">UpViT 3</text>
+            <text x="714" y="345" text-anchor="middle" font-size="10" font-family="monospace" fill="#12402b">B×256×14×14</text>
+          </g>
+          <g class="node-group" data-id="o_uvit4" onclick="selectNode('o_uvit4')" ondblclick="switchView('vit')">
+            <rect class="node-box" x="646" y="394" width="136" height="52" rx="7" fill="#dff0e8" stroke="#1d6144" stroke-width="1.6"/>
+            <text x="714" y="416" text-anchor="middle" font-size="12" font-weight="700" fill="#092b1c">UpViT 4</text>
+            <text x="714" y="433" text-anchor="middle" font-size="10" font-family="monospace" fill="#12402b">B×512×14×14</text>
+          </g>
+          <g class="node-group" data-id="o_uvit_base" onclick="selectNode('o_uvit_base')">
+            <rect class="node-box" x="646" y="482" width="136" height="52" rx="7" fill="#f3f4f6" stroke="#4b5563" stroke-width="1.5"/>
+            <text x="714" y="504" text-anchor="middle" font-size="11.5" font-weight="700" fill="#111827">From ViT Bridge</text>
+            <text x="714" y="521" text-anchor="middle" font-size="10" font-family="monospace" fill="#1f2937">B×512×14×14</text>
+          </g>
+
+          <!-- Recon Nodes -->
+          <g class="node-group" data-id="o_rec1" onclick="selectNode('o_rec1')" ondblclick="switchView('vit')">
+            <rect class="node-box" x="846" y="130" width="108" height="52" rx="7" fill="#ede4f7" stroke="#523382" stroke-width="1.6"/>
+            <text x="900" y="152" text-anchor="middle" font-size="12" font-weight="700" fill="#241042">Recon 1</text>
+            <text x="900" y="169" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#351c59">B×64×224×224</text>
+          </g>
+          <g class="node-group" data-id="o_rec2" onclick="selectNode('o_rec2')" ondblclick="switchView('vit')">
+            <rect class="node-box" x="846" y="218" width="108" height="52" rx="7" fill="#ede4f7" stroke="#523382" stroke-width="1.6"/>
+            <text x="900" y="240" text-anchor="middle" font-size="12" font-weight="700" fill="#241042">Recon 2</text>
+            <text x="900" y="257" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#351c59">B×128×112×112</text>
+          </g>
+          <g class="node-group" data-id="o_rec3" onclick="selectNode('o_rec3')" ondblclick="switchView('vit')">
+            <rect class="node-box" x="846" y="306" width="108" height="52" rx="7" fill="#ede4f7" stroke="#523382" stroke-width="1.6"/>
+            <text x="900" y="328" text-anchor="middle" font-size="12" font-weight="700" fill="#241042">Recon 3</text>
+            <text x="900" y="345" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#351c59">B×256×56×56</text>
+          </g>
+          <g class="node-group" data-id="o_rec4" onclick="selectNode('o_rec4')" ondblclick="switchView('vit')">
+            <rect class="node-box" x="846" y="394" width="108" height="52" rx="7" fill="#ede4f7" stroke="#523382" stroke-width="1.6"/>
+            <text x="900" y="416" text-anchor="middle" font-size="12" font-weight="700" fill="#241042">Recon 4</text>
+            <text x="900" y="433" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#351c59">B×512×28×28</text>
+          </g>
+
+          <!-- Add (+) Circles -->
+          <g class="node-group" data-id="o_add1" onclick="selectNode('o_add1')">
+            <circle class="node-box" cx="1002" cy="156" r="16" fill="#f9eed2" stroke="#966316" stroke-width="1.6"/>
+            <text x="1002" y="161" text-anchor="middle" font-size="15" font-weight="700" fill="#3b2403">+</text>
+          </g>
+          <g class="node-group" data-id="o_add2" onclick="selectNode('o_add2')">
+            <circle class="node-box" cx="1002" cy="244" r="16" fill="#f9eed2" stroke="#966316" stroke-width="1.6"/>
+            <text x="1002" y="249" text-anchor="middle" font-size="15" font-weight="700" fill="#3b2403">+</text>
+          </g>
+          <g class="node-group" data-id="o_add3" onclick="selectNode('o_add3')">
+            <circle class="node-box" cx="1002" cy="332" r="16" fill="#f9eed2" stroke="#966316" stroke-width="1.6"/>
+            <text x="1002" y="337" text-anchor="middle" font-size="15" font-weight="700" fill="#3b2403">+</text>
+          </g>
+          <g class="node-group" data-id="o_add4" onclick="selectNode('o_add4')">
+            <circle class="node-box" cx="1002" cy="420" r="16" fill="#f9eed2" stroke="#966316" stroke-width="1.6"/>
+            <text x="1002" y="425" text-anchor="middle" font-size="15" font-weight="700" fill="#3b2403">+</text>
+          </g>
+
+          <!-- ECSAM Nodes -->
+          <g class="node-group" data-id="o_ecsam1" onclick="selectNode('o_ecsam1')" ondblclick="switchView('ecsam')">
+            <rect class="node-box" x="1044" y="130" width="112" height="52" rx="7" fill="#f9eed2" stroke="#966316" stroke-width="1.7"/>
+            <text x="1100" y="152" text-anchor="middle" font-size="12" font-weight="700" fill="#3b2403">ECSAM 1</text>
+            <text x="1100" y="169" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#543606">B×64×224×224</text>
+          </g>
+          <g class="node-group" data-id="o_ecsam2" onclick="selectNode('o_ecsam2')" ondblclick="switchView('ecsam')">
+            <rect class="node-box" x="1044" y="218" width="112" height="52" rx="7" fill="#f9eed2" stroke="#966316" stroke-width="1.7"/>
+            <text x="1100" y="240" text-anchor="middle" font-size="12" font-weight="700" fill="#3b2403">ECSAM 2</text>
+            <text x="1100" y="257" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#543606">B×128×112×112</text>
+          </g>
+          <g class="node-group" data-id="o_ecsam3" onclick="selectNode('o_ecsam3')" ondblclick="switchView('ecsam')">
+            <rect class="node-box" x="1044" y="306" width="112" height="52" rx="7" fill="#f9eed2" stroke="#966316" stroke-width="1.7"/>
+            <text x="1100" y="328" text-anchor="middle" font-size="12" font-weight="700" fill="#3b2403">ECSAM 3</text>
+            <text x="1100" y="345" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#543606">B×256×56×56</text>
+          </g>
+          <g class="node-group" data-id="o_ecsam4" onclick="selectNode('o_ecsam4')" ondblclick="switchView('ecsam')">
+            <rect class="node-box" x="1044" y="394" width="112" height="52" rx="7" fill="#f9eed2" stroke="#966316" stroke-width="1.7"/>
+            <text x="1100" y="416" text-anchor="middle" font-size="12" font-weight="700" fill="#3b2403">ECSAM 4</text>
+            <text x="1100" y="433" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#543606">B×512×28×28</text>
+          </g>
+
+          <!-- UpCNN Nodes -->
+          <g class="node-group" data-id="o_ucnn1" onclick="selectNode('o_ucnn1')" ondblclick="switchView('decoder')">
+            <rect class="node-box" x="1236" y="130" width="136" height="52" rx="7" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/>
+            <text x="1304" y="152" text-anchor="middle" font-size="12" font-weight="700" fill="#0d223b">UpCNN 1</text>
+            <text x="1304" y="169" text-anchor="middle" font-size="10" font-family="monospace" fill="#163252">B×64×224×224</text>
+          </g>
+          <g class="node-group" data-id="o_ucnn2" onclick="selectNode('o_ucnn2')" ondblclick="switchView('decoder')">
+            <rect class="node-box" x="1236" y="218" width="136" height="52" rx="7" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/>
+            <text x="1304" y="240" text-anchor="middle" font-size="12" font-weight="700" fill="#0d223b">UpCNN 2</text>
+            <text x="1304" y="257" text-anchor="middle" font-size="10" font-family="monospace" fill="#163252">B×64×112×112</text>
+          </g>
+          <g class="node-group" data-id="o_ucnn3" onclick="selectNode('o_ucnn3')" ondblclick="switchView('decoder')">
+            <rect class="node-box" x="1236" y="306" width="136" height="52" rx="7" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/>
+            <text x="1304" y="328" text-anchor="middle" font-size="12" font-weight="700" fill="#0d223b">UpCNN 3</text>
+            <text x="1304" y="345" text-anchor="middle" font-size="10" font-family="monospace" fill="#163252">B×128×56×56</text>
+          </g>
+          <g class="node-group" data-id="o_ucnn4" onclick="selectNode('o_ucnn4')" ondblclick="switchView('decoder')">
+            <rect class="node-box" x="1236" y="394" width="136" height="52" rx="7" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/>
+            <text x="1304" y="416" text-anchor="middle" font-size="12" font-weight="700" fill="#0d223b">UpCNN 4</text>
+            <text x="1304" y="433" text-anchor="middle" font-size="10" font-family="monospace" fill="#163252">B×256×28×28</text>
+          </g>
+          <g class="node-group" data-id="o_ucnn_base" onclick="selectNode('o_ucnn_base')">
+            <rect class="node-box" x="1236" y="482" width="136" height="52" rx="7" fill="#f3f4f6" stroke="#4b5563" stroke-width="1.5"/>
+            <text x="1304" y="504" text-anchor="middle" font-size="11.5" font-weight="700" fill="#111827">From Bottleneck</text>
+            <text x="1304" y="521" text-anchor="middle" font-size="10" font-family="monospace" fill="#1f2937">B×512×14×14</text>
+          </g>
+
+          <g class="node-group" data-id="o_out" onclick="selectNode('o_out')" ondblclick="switchView('decoder')">
+            <rect class="node-box" x="1236" y="568" width="136" height="56" rx="8" fill="#0f172a" stroke="#1e293b" stroke-width="1.7"/>
+            <text x="1304" y="591" text-anchor="middle" font-size="12.5" font-weight="700" fill="#ffffff">Conv 1×1 Head</text>
+            <text x="1304" y="610" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#cbd5e1">B×1×224×224</text>
+          </g>
+        </g>
+      </svg>
+
+      <!-- ==================== VIEW 2: CNN ENCODER (ATOMIC) ==================== -->
+      <svg id="svg-vision" class="diagram-svg" viewBox="0 0 1440 760" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="v-arr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#4b5563"/>
+          </marker>
+          <marker id="v-b" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#24558a"/>
+          </marker>
+          <marker id="v-a" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#966316"/>
+          </marker>
+        </defs>
+        <g class="viewport">
+          <rect x="24" y="54" width="1392" height="676" rx="12" fill="rgba(36,85,138,0.03)" stroke="#24558a" stroke-width="1.4"/>
+          <text x="44" y="78" font-size="12" font-weight="700" letter-spacing="0.05em" fill="#0d223b">CNN ENCODER (InConv, DownCNN, Bottleneck) — ATOMIC BLOCKS</text>
+
+          <!-- Dashed Group Boxes -->
+          <rect x="196" y="114" width="612" height="148" rx="8" fill="rgba(36,85,138,0.03)" stroke="#b8cde3" stroke-dasharray="4 3"/>
+          <text x="210" y="132" font-size="10.5" font-weight="700" fill="#24558a">Stem / InConv (B×3×224×224 → B×64×224×224)</text>
+
+          <rect x="196" y="294" width="1188" height="236" rx="8" fill="rgba(36,85,138,0.03)" stroke="#b8cde3" stroke-dasharray="4 3"/>
+          <text x="210" y="314" font-size="10.5" font-weight="700" fill="#24558a">DownCNN Stage (Residual Double-Conv / Bottleneck Block with 2× Downsampling)</text>
+
+          <!-- Row 1: InConv Arrows -->
+          <path d="M 156 186 L 214 186" fill="none" stroke="#4b5563" stroke-width="1.7" marker-end="url(#v-arr)"/>
+          <path d="M 326 186 L 364 186" fill="none" stroke="#24558a" stroke-width="1.7" marker-end="url(#v-b)"/>
+          <path d="M 468 186 L 506 186" fill="none" stroke="#24558a" stroke-width="1.7" marker-end="url(#v-b)"/>
+          <path d="M 618 186 L 656 186" fill="none" stroke="#24558a" stroke-width="1.7" marker-end="url(#v-b)"/>
+          <path d="M 760 186 L 836 186" fill="none" stroke="#24558a" stroke-width="1.7" marker-end="url(#v-b)"/>
+
+          <!-- Row 1 -> Row 2 (DownCNN Input) -->
+          <path d="M 906 214 L 906 276 L 100 276 L 100 374" fill="none" stroke="#24558a" stroke-width="1.6" marker-end="url(#v-b)"/>
+
+          <!-- Row 2: DownCNN Arrows -->
+          <path d="M 156 402 L 214 402" fill="none" stroke="#4b5563" stroke-width="1.7" marker-end="url(#v-arr)"/>
+          <path d="M 324 402 L 366 402" fill="none" stroke="#24558a" stroke-width="1.7" marker-end="url(#v-b)"/>
+          <!-- Residual shortcut from MaxPool output (344, 402) over top (y=342) to Add (+) (1168, 384) -->
+          <path d="M 344 402 L 344 342 L 1168 342 L 1168 384" fill="none" stroke="#966316" stroke-width="1.5" stroke-dasharray="5 3" marker-end="url(#v-a)"/>
+          <text x="756" y="335" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#966316">Residual Skip (1×1 Conv if C_in ≠ C_out)</text>
+
+          <path d="M 476 402 L 516 402" fill="none" stroke="#24558a" stroke-width="1.7" marker-end="url(#v-b)"/>
+          <path d="M 618 402 L 658 402" fill="none" stroke="#24558a" stroke-width="1.7" marker-end="url(#v-b)"/>
+          <path d="M 768 402 L 808 402" fill="none" stroke="#24558a" stroke-width="1.7" marker-end="url(#v-b)"/>
+          <path d="M 910 402 L 950 402" fill="none" stroke="#24558a" stroke-width="1.7" marker-end="url(#v-b)"/>
+          <path d="M 1060 402 L 1100 402" fill="none" stroke="#24558a" stroke-width="1.7" marker-end="url(#v-b)"/>
+          <path d="M 1186 402 L 1226 402" fill="none" stroke="#24558a" stroke-width="1.7" marker-end="url(#v-b)"/>
+
+          <!-- Multi-scale Outputs Row -->
+          <path d="M 1296 430 L 1296 558 L 280 558 L 280 584" fill="none" stroke="#24558a" stroke-width="1.5" marker-end="url(#v-b)"/>
+          <path d="M 520 558 L 520 584" fill="none" stroke="#24558a" stroke-width="1.5" marker-end="url(#v-b)"/>
+          <path d="M 760 558 L 760 584" fill="none" stroke="#24558a" stroke-width="1.5" marker-end="url(#v-b)"/>
+          <path d="M 1000 558 L 1000 584" fill="none" stroke="#24558a" stroke-width="1.5" marker-end="url(#v-b)"/>
+          <path d="M 1240 558 L 1240 584" fill="none" stroke="#24558a" stroke-width="1.5" marker-end="url(#v-b)"/>
+
+          <!-- Row 1 Nodes: InConv -->
+          <g class="node-group" data-id="v_in" onclick="selectNode('v_in')">
+            <rect class="node-box" x="44" y="158" width="112" height="56" rx="7" fill="#f3f4f6" stroke="#4b5563" stroke-width="1.6"/>
+            <text x="100" y="181" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">Input Image</text>
+            <text x="100" y="199" text-anchor="middle" font-size="10" font-family="monospace" fill="#1f2937">B×3×224×224</text>
+          </g>
+          <g class="node-group" data-id="v_in_c1" onclick="selectNode('v_in_c1')">
+            <rect class="node-box" x="214" y="158" width="112" height="56" rx="6" fill="#e1ecf7" stroke="#24558a" stroke-width="1.5"/>
+            <text x="270" y="181" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0d223b">Conv 3×3 (s=1)</text>
+            <text x="270" y="199" text-anchor="middle" font-size="10" font-family="monospace" fill="#163252">B×64×224×224</text>
+          </g>
+          <g class="node-group" data-id="v_in_bn1" onclick="selectNode('v_in_bn1')">
+            <rect class="node-box" x="364" y="158" width="104" height="56" rx="6" fill="#e1ecf7" stroke="#24558a" stroke-width="1.5"/>
+            <text x="416" y="181" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0d223b">BN + ReLU</text>
+            <text x="416" y="199" text-anchor="middle" font-size="10" font-family="monospace" fill="#163252">B×64×224×224</text>
+          </g>
+          <g class="node-group" data-id="v_in_c2" onclick="selectNode('v_in_c2')">
+            <rect class="node-box" x="506" y="158" width="112" height="56" rx="6" fill="#e1ecf7" stroke="#24558a" stroke-width="1.5"/>
+            <text x="562" y="181" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0d223b">Conv 3×3 (s=1)</text>
+            <text x="562" y="199" text-anchor="middle" font-size="10" font-family="monospace" fill="#163252">B×64×224×224</text>
+          </g>
+          <g class="node-group" data-id="v_in_bn2" onclick="selectNode('v_in_bn2')">
+            <rect class="node-box" x="656" y="158" width="104" height="56" rx="6" fill="#e1ecf7" stroke="#24558a" stroke-width="1.5"/>
+            <text x="708" y="181" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0d223b">BN + ReLU</text>
+            <text x="708" y="199" text-anchor="middle" font-size="10" font-family="monospace" fill="#163252">B×64×224×224</text>
+          </g>
+          <g class="node-group" data-id="v_in_out" onclick="selectNode('v_in_out')">
+            <rect class="node-box" x="836" y="158" width="140" height="56" rx="8" fill="#0f172a" stroke="#1e293b" stroke-width="1.6"/>
+            <text x="906" y="181" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">InConv Out</text>
+            <text x="906" y="199" text-anchor="middle" font-size="10" font-family="monospace" fill="#cbd5e1">B×64×224×224</text>
+          </g>
+
+          <!-- Row 2 Nodes: DownCNN Stage -->
+          <g class="node-group" data-id="v_stage_in" onclick="selectNode('v_stage_in')">
+            <rect class="node-box" x="44" y="374" width="112" height="56" rx="7" fill="#f3f4f6" stroke="#4b5563" stroke-width="1.6"/>
+            <text x="100" y="397" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">Stage Input</text>
+            <text x="100" y="415" text-anchor="middle" font-size="10" font-family="monospace" fill="#1f2937">B×C_in×H×W</text>
+          </g>
+          <g class="node-group" data-id="v_pool" onclick="selectNode('v_pool')">
+            <rect class="node-box" x="214" y="374" width="110" height="56" rx="6" fill="#e1ecf7" stroke="#24558a" stroke-width="1.5"/>
+            <text x="269" y="397" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0d223b">MaxPool 2×2</text>
+            <text x="269" y="415" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#163252">B×C_in×H/2×W/2</text>
+          </g>
+          <g class="node-group" data-id="v_c1" onclick="selectNode('v_c1')">
+            <rect class="node-box" x="366" y="374" width="110" height="56" rx="6" fill="#e1ecf7" stroke="#24558a" stroke-width="1.5"/>
+            <text x="421" y="397" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0d223b">Conv 3×3 (s=1)</text>
+            <text x="421" y="415" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#163252">B×C_out×H/2×W/2</text>
+          </g>
+          <g class="node-group" data-id="v_bn1" onclick="selectNode('v_bn1')">
+            <rect class="node-box" x="516" y="374" width="102" height="56" rx="6" fill="#e1ecf7" stroke="#24558a" stroke-width="1.5"/>
+            <text x="567" y="397" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0d223b">BatchNorm</text>
+            <text x="567" y="415" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#163252">B×C_out×H/2×W/2</text>
+          </g>
+          <g class="node-group" data-id="v_act1" onclick="selectNode('v_act1')">
+            <rect class="node-box" x="658" y="374" width="110" height="56" rx="6" fill="#e1ecf7" stroke="#24558a" stroke-width="1.5"/>
+            <text x="713" y="397" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0d223b">ReLU + Conv 3×3</text>
+            <text x="713" y="415" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#163252">B×C_out×H/2×W/2</text>
+          </g>
+          <g class="node-group" data-id="v_bn2" onclick="selectNode('v_bn2')">
+            <rect class="node-box" x="808" y="374" width="102" height="56" rx="6" fill="#e1ecf7" stroke="#24558a" stroke-width="1.5"/>
+            <text x="859" y="397" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0d223b">BatchNorm</text>
+            <text x="859" y="415" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#163252">B×C_out×H/2×W/2</text>
+          </g>
+          <g class="node-group" data-id="v_act2" onclick="selectNode('v_act2')">
+            <rect class="node-box" x="950" y="374" width="110" height="56" rx="6" fill="#e1ecf7" stroke="#24558a" stroke-width="1.5"/>
+            <text x="1005" y="397" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0d223b">Conv 1×1 (Proj)</text>
+            <text x="1005" y="415" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#163252">B×C_out×H/2×W/2</text>
+          </g>
+          <g class="node-group" data-id="v_add" onclick="selectNode('v_add')">
+            <circle class="node-box" cx="1168" cy="402" r="18" fill="#f9eed2" stroke="#966316" stroke-width="1.8"/>
+            <text x="1168" y="407" text-anchor="middle" font-size="16" font-weight="700" fill="#3b2403">+</text>
+          </g>
+          <g class="node-group" data-id="v_stage_out" onclick="selectNode('v_stage_out')">
+            <rect class="node-box" x="1226" y="374" width="140" height="56" rx="8" fill="#0f172a" stroke="#1e293b" stroke-width="1.6"/>
+            <text x="1296" y="397" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">ReLU → Stage Out</text>
+            <text x="1296" y="415" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#cbd5e1">B×C_out×H/2×W/2</text>
+          </g>
+
+          <!-- Multi-scale feature outputs -->
+          <g class="node-group" data-id="v_s1" onclick="selectNode('v_s1')">
+            <rect class="node-box" x="200" y="584" width="160" height="58" rx="7" fill="#e1ecf7" stroke="#24558a" stroke-width="1.5"/>
+            <text x="280" y="608" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0d223b">DownCNN 1 → ECSAM 2</text>
+            <text x="280" y="626" text-anchor="middle" font-size="10" font-family="monospace" fill="#163252">B×128×112×112</text>
+          </g>
+          <g class="node-group" data-id="v_s2" onclick="selectNode('v_s2')">
+            <rect class="node-box" x="440" y="584" width="160" height="58" rx="7" fill="#e1ecf7" stroke="#24558a" stroke-width="1.5"/>
+            <text x="520" y="608" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0d223b">DownCNN 2 → ECSAM 3</text>
+            <text x="520" y="626" text-anchor="middle" font-size="10" font-family="monospace" fill="#163252">B×256×56×56</text>
+          </g>
+          <g class="node-group" data-id="v_s3" onclick="selectNode('v_s3')">
+            <rect class="node-box" x="680" y="584" width="160" height="58" rx="7" fill="#e1ecf7" stroke="#24558a" stroke-width="1.5"/>
+            <text x="760" y="608" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0d223b">DownCNN 3 → ECSAM 4</text>
+            <text x="760" y="626" text-anchor="middle" font-size="10" font-family="monospace" fill="#163252">B×512×28×28</text>
+          </g>
+          <g class="node-group" data-id="v_s4" onclick="selectNode('v_s4')">
+            <rect class="node-box" x="920" y="584" width="160" height="58" rx="7" fill="#e1ecf7" stroke="#24558a" stroke-width="1.5"/>
+            <text x="1000" y="608" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0d223b">DownCNN 4 → Bridge</text>
+            <text x="1000" y="626" text-anchor="middle" font-size="10" font-family="monospace" fill="#163252">B×512×14×14</text>
+          </g>
+          <g class="node-group" data-id="v_sb" onclick="selectNode('v_sb')">
+            <rect class="node-box" x="1160" y="584" width="160" height="58" rx="7" fill="#0f172a" stroke="#1e293b" stroke-width="1.6"/>
+            <text x="1240" y="608" text-anchor="middle" font-size="11.5" font-weight="700" fill="#ffffff">Bottleneck → UpCNN</text>
+            <text x="1240" y="626" text-anchor="middle" font-size="10" font-family="monospace" fill="#cbd5e1">B×512×14×14</text>
+          </g>
+        </g>
+      </svg>
+
+      <!-- ==================== VIEW 3: LANGUAGE-VISION VIT (ATOMIC) ==================== -->
+      <svg id="svg-vit" class="diagram-svg" viewBox="0 0 1440 760" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="l-arr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#4b5563"/>
+          </marker>
+          <marker id="l-b" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#24558a"/>
+          </marker>
+          <marker id="l-p" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#523382"/>
+          </marker>
+          <marker id="l-t" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#1d6144"/>
+          </marker>
+          <marker id="l-a" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#966316"/>
+          </marker>
+        </defs>
+        <g class="viewport">
+          <rect x="24" y="54" width="1392" height="676" rx="12" fill="rgba(29,97,68,0.03)" stroke="#1d6144" stroke-width="1.4"/>
+          <text x="44" y="78" font-size="12" font-weight="700" letter-spacing="0.05em" fill="#092b1c">LANGUAGE-VISION VIT (BioBERT + DownViT / UpViT + Reconstruct) — ATOMIC BLOCKS (N = 14×14 = 196)</text>
+
+          <!-- Dashed Groups -->
+          <rect x="44" y="102" width="540" height="122" rx="8" fill="rgba(82,51,130,0.03)" stroke="#d4c4eb" stroke-dasharray="4 3"/>
+          <text x="58" y="120" font-size="10.5" font-weight="700" fill="#523382">BioBERT-Embed (Frozen Text Encoder + Adapter)</text>
+
+          <rect x="636" y="102" width="752" height="270" rx="8" fill="rgba(29,97,68,0.03)" stroke="#a7d7c5" stroke-dasharray="4 3"/>
+          <text x="650" y="120" font-size="10.5" font-weight="700" fill="#1d6144">ViT Transformer Block (DownViT / Bridge / UpViT)</text>
+
+          <rect x="44" y="476" width="1344" height="196" rx="8" fill="rgba(82,51,130,0.03)" stroke="#d4c4eb" stroke-dasharray="4 3"/>
+          <text x="58" y="496" font-size="10.5" font-weight="700" fill="#523382">Reconstruct Block (14×14 Tokens → Spatial Resolution H×W for ECSAM)</text>
+
+          <!-- Text Branch Arrows -->
+          <path d="M 156 168 L 196 168" fill="none" stroke="#523382" stroke-width="1.6" marker-end="url(#l-p)"/>
+          <path d="M 326 168 L 366 168" fill="none" stroke="#523382" stroke-width="1.6" marker-end="url(#l-p)"/>
+          <path d="M 486 168 L 516 168 L 516 294" fill="none" stroke="#523382" stroke-width="1.6" marker-end="url(#l-p)"/>
+
+          <!-- Visual Patch Prep Arrows -->
+          <path d="M 156 312 L 196 312" fill="none" stroke="#24558a" stroke-width="1.6" marker-end="url(#l-b)"/>
+          <path d="M 326 312 L 366 312" fill="none" stroke="#24558a" stroke-width="1.6" marker-end="url(#l-b)"/>
+          <path d="M 464 312 L 498 312" fill="none" stroke="#24558a" stroke-width="1.6" marker-end="url(#l-b)"/>
+          <path d="M 534 312 L 574 312 L 574 186 L 656 186" fill="none" stroke="#1d6144" stroke-width="1.7" marker-end="url(#l-t)"/>
+
+          <!-- ViT Block Top Row: LN1 -> MHSA -> Add1 -> LN2 -->
+          <path d="M 756 186 L 796 186" fill="none" stroke="#1d6144" stroke-width="1.7" marker-end="url(#l-t)"/>
+          <path d="M 926 186 L 966 186" fill="none" stroke="#1d6144" stroke-width="1.7" marker-end="url(#l-t)"/>
+          <path d="M 1002 186 L 1046 186" fill="none" stroke="#1d6144" stroke-width="1.7" marker-end="url(#l-t)"/>
+          <!-- MHSA Residual -->
+          <path d="M 614 186 L 614 134 L 984 134 L 984 168" fill="none" stroke="#4b5563" stroke-width="1.5" stroke-dasharray="5 3" marker-end="url(#l-arr)"/>
+
+          <!-- LN2 -> FFN Row (down then left-to-right or down at right) -->
+          <path d="M 1146 186 L 1188 186 L 1188 266" fill="none" stroke="#1d6144" stroke-width="1.7" marker-end="url(#l-t)"/>
+          <!-- FFN Residual -->
+          <path d="M 1024 186 L 1024 238 L 1274 238 L 1274 344 L 698 344 L 698 314" fill="none" stroke="#4b5563" stroke-width="1.5" stroke-dasharray="5 3" marker-end="url(#l-arr)"/>
+          <path d="M 1126 296 L 1074 296" fill="none" stroke="#1d6144" stroke-width="1.7" marker-end="url(#l-t)"/>
+          <path d="M 974 296 L 926 296" fill="none" stroke="#1d6144" stroke-width="1.7" marker-end="url(#l-t)"/>
+          <path d="M 806 296 L 716 296" fill="none" stroke="#1d6144" stroke-width="1.7" marker-end="url(#l-t)"/>
+
+          <!-- ViT Out -> Recon (via corridor y=432) -->
+          <path d="M 680 296 L 604 296 L 604 432 L 100 432 L 100 548" fill="none" stroke="#523382" stroke-width="1.7" marker-end="url(#l-p)"/>
+
+          <!-- Recon Row Arrows -->
+          <path d="M 156 576 L 204 576" fill="none" stroke="#523382" stroke-width="1.7" marker-end="url(#l-p)"/>
+          <path d="M 326 576 L 376 576" fill="none" stroke="#523382" stroke-width="1.7" marker-end="url(#l-p)"/>
+          <path d="M 508 576 L 558 576" fill="none" stroke="#523382" stroke-width="1.7" marker-end="url(#l-p)"/>
+          <path d="M 678 576 L 728 576" fill="none" stroke="#523382" stroke-width="1.7" marker-end="url(#l-p)"/>
+          <path d="M 858 576 L 908 576" fill="none" stroke="#523382" stroke-width="1.7" marker-end="url(#l-p)"/>
+          <path d="M 1038 576 L 1110 576" fill="none" stroke="#523382" stroke-width="1.7" marker-end="url(#l-p)"/>
+
+          <!-- Text Branch Nodes -->
+          <g class="node-group" data-id="l_txt_in" onclick="selectNode('l_txt_in')">
+            <rect class="node-box" x="56" y="140" width="100" height="56" rx="7" fill="#f3f4f6" stroke="#4b5563" stroke-width="1.6"/>
+            <text x="106" y="163" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">Clinical Text</text>
+            <text x="106" y="181" text-anchor="middle" font-size="10" font-family="monospace" fill="#1f2937">B×L Tokens</text>
+          </g>
+          <g class="node-group" data-id="l_biobert" onclick="selectNode('l_biobert')">
+            <rect class="node-box" x="196" y="140" width="130" height="56" rx="6" fill="#ede4f7" stroke="#523382" stroke-width="1.5"/>
+            <text x="261" y="163" text-anchor="middle" font-size="11.5" font-weight="700" fill="#241042">BioBERT (Frozen)</text>
+            <text x="261" y="181" text-anchor="middle" font-size="10" font-family="monospace" fill="#351c59">B×L×768</text>
+          </g>
+          <g class="node-group" data-id="l_tproj" onclick="selectNode('l_tproj')">
+            <rect class="node-box" x="366" y="140" width="120" height="56" rx="6" fill="#ede4f7" stroke="#523382" stroke-width="1.5"/>
+            <text x="426" y="163" text-anchor="middle" font-size="11.5" font-weight="700" fill="#241042">Linear Adapter</text>
+            <text x="426" y="181" text-anchor="middle" font-size="10" font-family="monospace" fill="#351c59">B×L×64</text>
+          </g>
+
+          <!-- Visual Patch Nodes -->
+          <g class="node-group" data-id="l_vis_in" onclick="selectNode('l_vis_in')">
+            <rect class="node-box" x="56" y="284" width="100" height="56" rx="7" fill="#f3f4f6" stroke="#4b5563" stroke-width="1.6"/>
+            <text x="106" y="307" text-anchor="middle" font-size="11.5" font-weight="700" fill="#111827">CNN Feature</text>
+            <text x="106" y="325" text-anchor="middle" font-size="10" font-family="monospace" fill="#1f2937">B×C×H×W</text>
+          </g>
+          <g class="node-group" data-id="l_patch" onclick="selectNode('l_patch')">
+            <rect class="node-box" x="196" y="284" width="130" height="56" rx="6" fill="#e1ecf7" stroke="#24558a" stroke-width="1.5"/>
+            <text x="261" y="307" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0d223b">Patch Conv / Pool</text>
+            <text x="261" y="325" text-anchor="middle" font-size="10" font-family="monospace" fill="#163252">B×C×14×14</text>
+          </g>
+          <g class="node-group" data-id="l_flat" onclick="selectNode('l_flat')">
+            <rect class="node-box" x="366" y="284" width="98" height="56" rx="6" fill="#e1ecf7" stroke="#24558a" stroke-width="1.5"/>
+            <text x="415" y="307" text-anchor="middle" font-size="11" font-weight="700" fill="#0d223b">Flatten+PosEnc</text>
+            <text x="415" y="325" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#163252">B×196×C</text>
+          </g>
+          <g class="node-group" data-id="l_add_txt" onclick="selectNode('l_add_txt')">
+            <circle class="node-box" cx="516" cy="312" r="18" fill="#f9eed2" stroke="#966316" stroke-width="1.8"/>
+            <text x="516" y="317" text-anchor="middle" font-size="16" font-weight="700" fill="#3b2403">+</text>
+          </g>
+
+          <!-- ViT Block Atomic Nodes -->
+          <g class="node-group" data-id="l_ln1" onclick="selectNode('l_ln1')">
+            <rect class="node-box" x="656" y="158" width="100" height="56" rx="6" fill="#dff0e8" stroke="#1d6144" stroke-width="1.5"/>
+            <text x="706" y="181" text-anchor="middle" font-size="11.5" font-weight="700" fill="#092b1c">LayerNorm</text>
+            <text x="706" y="199" text-anchor="middle" font-size="10" font-family="monospace" fill="#12402b">B×N×C</text>
+          </g>
+          <g class="node-group" data-id="l_mhsa" onclick="selectNode('l_mhsa')">
+            <rect class="node-box" x="796" y="158" width="130" height="56" rx="6" fill="#dff0e8" stroke="#1d6144" stroke-width="1.6"/>
+            <text x="861" y="181" text-anchor="middle" font-size="11.5" font-weight="700" fill="#092b1c">Multi-Head Attn</text>
+            <text x="861" y="199" text-anchor="middle" font-size="10" font-family="monospace" fill="#12402b">B×N×C</text>
+          </g>
+          <g class="node-group" data-id="l_add1" onclick="selectNode('l_add1')">
+            <circle class="node-box" cx="984" cy="186" r="18" fill="#f9eed2" stroke="#966316" stroke-width="1.8"/>
+            <text x="984" y="191" text-anchor="middle" font-size="16" font-weight="700" fill="#3b2403">+</text>
+          </g>
+          <g class="node-group" data-id="l_ln2" onclick="selectNode('l_ln2')">
+            <rect class="node-box" x="1046" y="158" width="100" height="56" rx="6" fill="#dff0e8" stroke="#1d6144" stroke-width="1.5"/>
+            <text x="1096" y="181" text-anchor="middle" font-size="11.5" font-weight="700" fill="#092b1c">LayerNorm</text>
+            <text x="1096" y="199" text-anchor="middle" font-size="10" font-family="monospace" fill="#12402b">B×N×C</text>
+          </g>
+
+          <!-- FFN Row (right to left) -->
+          <g class="node-group" data-id="l_ffn1" onclick="selectNode('l_ffn1')">
+            <rect class="node-box" x="1126" y="268" width="124" height="56" rx="6" fill="#dff0e8" stroke="#1d6144" stroke-width="1.5"/>
+            <text x="1188" y="291" text-anchor="middle" font-size="11.5" font-weight="700" fill="#092b1c">Linear (C→4C)</text>
+            <text x="1188" y="309" text-anchor="middle" font-size="10" font-family="monospace" fill="#12402b">B×N×4C</text>
+          </g>
+          <g class="node-group" data-id="l_gelu" onclick="selectNode('l_gelu')">
+            <rect class="node-box" x="974" y="268" width="100" height="56" rx="6" fill="#dff0e8" stroke="#1d6144" stroke-width="1.5"/>
+            <text x="1024" y="291" text-anchor="middle" font-size="11.5" font-weight="700" fill="#092b1c">GELU</text>
+            <text x="1024" y="309" text-anchor="middle" font-size="10" font-family="monospace" fill="#12402b">B×N×4C</text>
+          </g>
+          <g class="node-group" data-id="l_ffn2" onclick="selectNode('l_ffn2')">
+            <rect class="node-box" x="806" y="268" width="120" height="56" rx="6" fill="#dff0e8" stroke="#1d6144" stroke-width="1.5"/>
+            <text x="866" y="291" text-anchor="middle" font-size="11.5" font-weight="700" fill="#092b1c">Linear (4C→C)</text>
+            <text x="866" y="309" text-anchor="middle" font-size="10" font-family="monospace" fill="#12402b">B×N×C</text>
+          </g>
+          <g class="node-group" data-id="l_add2" onclick="selectNode('l_add2')">
+            <circle class="node-box" cx="698" cy="296" r="18" fill="#f9eed2" stroke="#966316" stroke-width="1.8"/>
+            <text x="698" y="301" text-anchor="middle" font-size="16" font-weight="700" fill="#3b2403">+</text>
+          </g>
+
+          <!-- Reconstruct Atomic Nodes -->
+          <g class="node-group" data-id="l_rec_in" onclick="selectNode('l_rec_in')">
+            <rect class="node-box" x="56" y="548" width="100" height="56" rx="7" fill="#f3f4f6" stroke="#4b5563" stroke-width="1.6"/>
+            <text x="106" y="571" text-anchor="middle" font-size="11.5" font-weight="700" fill="#111827">UpViT Tokens</text>
+            <text x="106" y="589" text-anchor="middle" font-size="10" font-family="monospace" fill="#1f2937">B×196×C</text>
+          </g>
+          <g class="node-group" data-id="l_reshape" onclick="selectNode('l_reshape')">
+            <rect class="node-box" x="204" y="548" width="122" height="56" rx="6" fill="#ede4f7" stroke="#523382" stroke-width="1.5"/>
+            <text x="265" y="571" text-anchor="middle" font-size="11.5" font-weight="700" fill="#241042">Reshape 2D</text>
+            <text x="265" y="589" text-anchor="middle" font-size="10" font-family="monospace" fill="#351c59">B×C×14×14</text>
+          </g>
+          <g class="node-group" data-id="l_upsample" onclick="selectNode('l_upsample')">
+            <rect class="node-box" x="376" y="548" width="132" height="56" rx="6" fill="#ede4f7" stroke="#523382" stroke-width="1.5"/>
+            <text x="442" y="571" text-anchor="middle" font-size="11.5" font-weight="700" fill="#241042">Bilinear Upsample</text>
+            <text x="442" y="589" text-anchor="middle" font-size="10" font-family="monospace" fill="#351c59">B×C×H×W</text>
+          </g>
+          <g class="node-group" data-id="l_rconv" onclick="selectNode('l_rconv')">
+            <rect class="node-box" x="558" y="548" width="120" height="56" rx="6" fill="#ede4f7" stroke="#523382" stroke-width="1.5"/>
+            <text x="618" y="571" text-anchor="middle" font-size="11.5" font-weight="700" fill="#241042">Conv 3×3 (s=1)</text>
+            <text x="618" y="589" text-anchor="middle" font-size="10" font-family="monospace" fill="#351c59">B×C×H×W</text>
+          </g>
+          <g class="node-group" data-id="l_rbn" onclick="selectNode('l_rbn')">
+            <rect class="node-box" x="728" y="548" width="130" height="56" rx="6" fill="#ede4f7" stroke="#523382" stroke-width="1.5"/>
+            <text x="793" y="571" text-anchor="middle" font-size="11.5" font-weight="700" fill="#241042">BatchNorm</text>
+            <text x="793" y="589" text-anchor="middle" font-size="10" font-family="monospace" fill="#351c59">B×C×H×W</text>
+          </g>
+          <g class="node-group" data-id="l_ract" onclick="selectNode('l_ract')">
+            <rect class="node-box" x="908" y="548" width="130" height="56" rx="6" fill="#ede4f7" stroke="#523382" stroke-width="1.5"/>
+            <text x="973" y="571" text-anchor="middle" font-size="11.5" font-weight="700" fill="#241042">ReLU Activation</text>
+            <text x="973" y="589" text-anchor="middle" font-size="10" font-family="monospace" fill="#351c59">B×C×H×W</text>
+          </g>
+          <g class="node-group" data-id="l_rec_out" onclick="selectNode('l_rec_out')">
+            <rect class="node-box" x="1110" y="548" width="160" height="56" rx="8" fill="#0f172a" stroke="#1e293b" stroke-width="1.6"/>
+            <text x="1190" y="571" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">Recon Out → +</text>
+            <text x="1190" y="589" text-anchor="middle" font-size="10" font-family="monospace" fill="#cbd5e1">B×C×H×W</text>
+          </g>
+        </g>
+      </svg>
+
+      <!-- ==================== VIEW 4: ECSAM SKIP FUSION (ATOMIC) ==================== -->
+      <svg id="svg-ecsam" class="diagram-svg" viewBox="0 0 1440 760" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="e-arr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#4b5563"/>
+          </marker>
+          <marker id="e-b" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#24558a"/>
+          </marker>
+          <marker id="e-p" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#523382"/>
+          </marker>
+          <marker id="e-t" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#1d6144"/>
+          </marker>
+          <marker id="e-a" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#966316"/>
+          </marker>
+        </defs>
+        <g class="viewport">
+          <rect x="24" y="54" width="1392" height="676" rx="12" fill="rgba(150,99,22,0.03)" stroke="#966316" stroke-width="1.4"/>
+          <text x="44" y="78" font-size="12" font-weight="700" letter-spacing="0.05em" fill="#3b2403">ECSAM — ENHANCED CHANNEL-SPATIAL ATTENTION MODULE (ATOMIC BLOCKS)</text>
+
+          <!-- Dashed Group Boxes -->
+          <rect x="296" y="102" width="600" height="232" rx="8" fill="rgba(29,97,68,0.03)" stroke="#a7d7c5" stroke-dasharray="4 3"/>
+          <text x="310" y="120" font-size="10.5" font-weight="700" fill="#1d6144">1. Dynamic Channel Self-Attention (Shared QK + Value)</text>
+
+          <rect x="336" y="392" width="616" height="170" rx="8" fill="rgba(36,85,138,0.03)" stroke="#b8cde3" stroke-dasharray="4 3"/>
+          <text x="350" y="410" font-size="10.5" font-weight="700" fill="#24558a">2. SAM — Spatial Attention Module (Channel Avg/Max Pool → Conv k×k → Sigmoid)</text>
+
+          <!-- Input Merge Arrows -->
+          <path d="M 156 176 L 200 176 L 200 218" fill="none" stroke="#24558a" stroke-width="1.6" marker-end="url(#e-b)"/>
+          <path d="M 156 296 L 200 296 L 200 254" fill="none" stroke="#523382" stroke-width="1.6" marker-end="url(#e-p)"/>
+          <path d="M 218 236 L 266 236 L 266 184 L 316 184" fill="none" stroke="#4b5563" stroke-width="1.6" marker-end="url(#e-arr)"/>
+          <path d="M 266 236 L 266 294 L 316 294" fill="none" stroke="#24558a" stroke-width="1.6" marker-end="url(#e-b)"/>
+
+          <!-- Residual X bypass along bottom (y=636) -->
+          <path d="M 200 254 L 200 636 L 1192 636 L 1192 254" fill="none" stroke="#4b5563" stroke-width="1.6" stroke-dasharray="5 3" marker-end="url(#e-arr)"/>
+          <text x="696" y="628" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#4b5563">Residual X = DownCNN + Recon (γ=0 at init → identity at start)</text>
+
+          <!-- Channel Self-Attn Top Path -->
+          <path d="M 436 184 L 474 184" fill="none" stroke="#1d6144" stroke-width="1.6" marker-end="url(#e-t)"/>
+          <path d="M 574 184 L 612 184" fill="none" stroke="#1d6144" stroke-width="1.6" marker-end="url(#e-t)"/>
+          <path d="M 702 184 L 740 184" fill="none" stroke="#1d6144" stroke-width="1.6" marker-end="url(#e-t)"/>
+          <!-- V Path -> A⊗V -->
+          <path d="M 436 294 L 758 294 L 758 202" fill="none" stroke="#24558a" stroke-width="1.6" marker-end="url(#e-b)"/>
+          <!-- A⊗V -> GroupConv -->
+          <path d="M 776 184 L 814 184 L 814 236 L 836 236" fill="none" stroke="#1d6144" stroke-width="1.6" marker-end="url(#e-t)"/>
+
+          <!-- GroupConv -> V' fork (to ⊗ spatial & down to SAM) -->
+          <path d="M 946 236 L 1004 236" fill="none" stroke="#966316" stroke-width="1.7" marker-end="url(#e-a)"/>
+          <path d="M 966 236 L 966 368 L 316 368 L 316 456 L 356 456" fill="none" stroke="#24558a" stroke-width="1.5" marker-end="url(#e-b)"/>
+          <path d="M 316 456 L 316 526 L 356 526" fill="none" stroke="#24558a" stroke-width="1.5" marker-end="url(#e-b)"/>
+
+          <!-- SAM Internal Arrows -->
+          <path d="M 466 456 L 496 456 L 496 490 L 526 490" fill="none" stroke="#24558a" stroke-width="1.5" marker-end="url(#e-b)"/>
+          <path d="M 466 526 L 496 526 L 496 490 L 526 490" fill="none" stroke="#24558a" stroke-width="1.5" marker-end="url(#e-b)"/>
+          <path d="M 622 490 L 664 490" fill="none" stroke="#24558a" stroke-width="1.6" marker-end="url(#e-b)"/>
+          <path d="M 774 490 L 816 490" fill="none" stroke="#966316" stroke-width="1.6" marker-end="url(#e-a)"/>
+          <!-- S -> Spatial Multiply (1022, 254) -->
+          <path d="M 918 490 L 1022 490 L 1022 254" fill="none" stroke="#966316" stroke-width="1.6" marker-end="url(#e-a)"/>
+
+          <!-- Spatial Mul -> Scale γ -> Add (+) -> Output -->
+          <path d="M 1040 236 L 1072 236" fill="none" stroke="#966316" stroke-width="1.7" marker-end="url(#e-a)"/>
+          <path d="M 1148 236 L 1174 236" fill="none" stroke="#966316" stroke-width="1.7" marker-end="url(#e-a)"/>
+          <path d="M 1210 236 L 1246 236" fill="none" stroke="#4b5563" stroke-width="1.7" marker-end="url(#e-arr)"/>
+
+          <!-- Input Nodes -->
+          <g class="node-group" data-id="e_cnn_in" onclick="selectNode('e_cnn_in')">
+            <rect class="node-box" x="44" y="148" width="112" height="56" rx="7" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/>
+            <text x="100" y="171" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0d223b">DownCNN Skip</text>
+            <text x="100" y="189" text-anchor="middle" font-size="10" font-family="monospace" fill="#163252">B×C×H×W</text>
+          </g>
+          <g class="node-group" data-id="e_vit_in" onclick="selectNode('e_vit_in')">
+            <rect class="node-box" x="44" y="268" width="112" height="56" rx="7" fill="#ede4f7" stroke="#523382" stroke-width="1.6"/>
+            <text x="100" y="291" text-anchor="middle" font-size="11.5" font-weight="700" fill="#241042">Recon UpViT</text>
+            <text x="100" y="309" text-anchor="middle" font-size="10" font-family="monospace" fill="#351c59">B×C×H×W</text>
+          </g>
+          <g class="node-group" data-id="e_in_add" onclick="selectNode('e_in_add')">
+            <circle class="node-box" cx="200" cy="236" r="18" fill="#f9eed2" stroke="#966316" stroke-width="1.8"/>
+            <text x="200" y="241" text-anchor="middle" font-size="16" font-weight="700" fill="#3b2403">+</text>
+          </g>
+
+          <!-- Channel Self-Attn Nodes -->
+          <g class="node-group" data-id="e_qk" onclick="selectNode('e_qk')">
+            <rect class="node-box" x="316" y="156" width="120" height="56" rx="6" fill="#dff0e8" stroke="#1d6144" stroke-width="1.5"/>
+            <text x="376" y="178" text-anchor="middle" font-size="11" font-weight="700" fill="#092b1c">Shared QK Conv 1×1</text>
+            <text x="376" y="196" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#12402b">BN+ReLU → Q,K</text>
+          </g>
+          <g class="node-group" data-id="e_qkmul" onclick="selectNode('e_qkmul')">
+            <rect class="node-box" x="474" y="156" width="100" height="56" rx="6" fill="#dff0e8" stroke="#1d6144" stroke-width="1.5"/>
+            <text x="524" y="178" text-anchor="middle" font-size="11.5" font-weight="700" fill="#092b1c">MatMul Q⊗K</text>
+            <text x="524" y="196" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#12402b">B×C/r×C/r</text>
+          </g>
+          <g class="node-group" data-id="e_softmax" onclick="selectNode('e_softmax')">
+            <rect class="node-box" x="612" y="156" width="90" height="56" rx="6" fill="#dff0e8" stroke="#1d6144" stroke-width="1.5"/>
+            <text x="657" y="178" text-anchor="middle" font-size="11.5" font-weight="700" fill="#092b1c">Softmax</text>
+            <text x="657" y="196" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#12402b">A: B×C/r×C/r</text>
+          </g>
+          <g class="node-group" data-id="e_v" onclick="selectNode('e_v')">
+            <rect class="node-box" x="316" y="266" width="120" height="56" rx="6" fill="#e1ecf7" stroke="#24558a" stroke-width="1.5"/>
+            <text x="376" y="288" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0d223b">V Conv 1×1</text>
+            <text x="376" y="306" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#163252">BN+ReLU → B×C/r×HW</text>
+          </g>
+          <g class="node-group" data-id="e_av" onclick="selectNode('e_av')">
+            <circle class="node-box" cx="758" cy="184" r="18" fill="#f9eed2" stroke="#966316" stroke-width="1.8"/>
+            <text x="758" y="189" text-anchor="middle" font-size="15" font-weight="700" fill="#3b2403">⊗</text>
+          </g>
+          <g class="node-group" data-id="e_gconv" onclick="selectNode('e_gconv')">
+            <rect class="node-box" x="836" y="208" width="110" height="56" rx="6" fill="#dff0e8" stroke="#1d6144" stroke-width="1.5"/>
+            <text x="891" y="230" text-anchor="middle" font-size="11" font-weight="700" fill="#092b1c">GroupConv+BN</text>
+            <text x="891" y="248" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#12402b">V': B×C×H×W</text>
+          </g>
+
+          <!-- SAM Atomic Nodes -->
+          <g class="node-group" data-id="e_avg" onclick="selectNode('e_avg')">
+            <rect class="node-box" x="356" y="430" width="110" height="52" rx="6" fill="#e1ecf7" stroke="#24558a" stroke-width="1.5"/>
+            <text x="411" y="452" text-anchor="middle" font-size="11" font-weight="700" fill="#0d223b">Channel AvgPool</text>
+            <text x="411" y="469" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#163252">B×1×H×W</text>
+          </g>
+          <g class="node-group" data-id="e_max" onclick="selectNode('e_max')">
+            <rect class="node-box" x="356" y="500" width="110" height="52" rx="6" fill="#e1ecf7" stroke="#24558a" stroke-width="1.5"/>
+            <text x="411" y="522" text-anchor="middle" font-size="11" font-weight="700" fill="#0d223b">Channel MaxPool</text>
+            <text x="411" y="539" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#163252">B×1×H×W</text>
+          </g>
+          <g class="node-group" data-id="e_cat" onclick="selectNode('e_cat')">
+            <rect class="node-box" x="526" y="464" width="96" height="52" rx="6" fill="#f9eed2" stroke="#966316" stroke-width="1.5"/>
+            <text x="574" y="486" text-anchor="middle" font-size="11.5" font-weight="700" fill="#3b2403">Concat</text>
+            <text x="574" y="503" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#543606">B×2×H×W</text>
+          </g>
+          <g class="node-group" data-id="e_sconv" onclick="selectNode('e_sconv')">
+            <rect class="node-box" x="664" y="464" width="110" height="52" rx="6" fill="#e1ecf7" stroke="#24558a" stroke-width="1.5"/>
+            <text x="719" y="486" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0d223b">Conv k×k</text>
+            <text x="719" y="503" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#163252">B×1×H×W</text>
+          </g>
+          <g class="node-group" data-id="e_sig" onclick="selectNode('e_sig')">
+            <rect class="node-box" x="816" y="464" width="102" height="52" rx="6" fill="#f9eed2" stroke="#966316" stroke-width="1.5"/>
+            <text x="867" y="486" text-anchor="middle" font-size="11.5" font-weight="700" fill="#3b2403">Sigmoid</text>
+            <text x="867" y="503" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#543606">S: B×1×H×W</text>
+          </g>
+
+          <!-- Output & Residual -->
+          <g class="node-group" data-id="e_smul" onclick="selectNode('e_smul')">
+            <circle class="node-box" cx="1022" cy="236" r="18" fill="#f9eed2" stroke="#966316" stroke-width="1.8"/>
+            <text x="1022" y="241" text-anchor="middle" font-size="15" font-weight="700" fill="#3b2403">⊗</text>
+          </g>
+          <g class="node-group" data-id="e_gamma" onclick="selectNode('e_gamma')">
+            <rect class="node-box" x="1072" y="208" width="76" height="56" rx="6" fill="#f9eed2" stroke="#966316" stroke-width="1.5"/>
+            <text x="1110" y="230" text-anchor="middle" font-size="11.5" font-weight="700" fill="#3b2403">Scale γ</text>
+            <text x="1110" y="248" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#543606">1×C×1×1</text>
+          </g>
+          <g class="node-group" data-id="e_res_add" onclick="selectNode('e_res_add')">
+            <circle class="node-box" cx="1192" cy="236" r="18" fill="#f9eed2" stroke="#966316" stroke-width="1.8"/>
+            <text x="1192" y="241" text-anchor="middle" font-size="16" font-weight="700" fill="#3b2403">+</text>
+          </g>
+          <g class="node-group" data-id="e_out" onclick="selectNode('e_out')">
+            <rect class="node-box" x="1246" y="208" width="140" height="56" rx="8" fill="#0f172a" stroke="#1e293b" stroke-width="1.7"/>
+            <text x="1316" y="231" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">ECSAM Out O</text>
+            <text x="1316" y="249" text-anchor="middle" font-size="10" font-family="monospace" fill="#cbd5e1">B×C×H×W</text>
+          </g>
+        </g>
+      </svg>
+
+      <!-- ==================== VIEW 5: CNN DECODER (ATOMIC) ==================== -->
+      <svg id="svg-decoder" class="diagram-svg" viewBox="0 0 1440 760" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="d-arr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#4b5563"/>
+          </marker>
+          <marker id="d-b" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#24558a"/>
+          </marker>
+          <marker id="d-a" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#966316"/>
+          </marker>
+        </defs>
+        <g class="viewport">
+          <rect x="24" y="54" width="1392" height="676" rx="12" fill="rgba(36,85,138,0.03)" stroke="#24558a" stroke-width="1.4"/>
+          <text x="44" y="78" font-size="12" font-weight="700" letter-spacing="0.05em" fill="#0d223b">CNN DECODER (UpCNN Stage &amp; OutConv Head) — ATOMIC BLOCKS</text>
+
+          <!-- Dashed Group Boxes -->
+          <rect x="200" y="128" width="1188" height="260" rx="8" fill="rgba(36,85,138,0.03)" stroke="#b8cde3" stroke-dasharray="4 3"/>
+          <text x="214" y="148" font-size="10.5" font-weight="700" fill="#24558a">UpCNN Stage (Upsample 2× + Concat ECSAM Skip + Double Conv)</text>
+
+          <rect x="200" y="446" width="840" height="170" rx="8" fill="rgba(15,23,42,0.03)" stroke="#cbd5e1" stroke-dasharray="4 3"/>
+          <text x="214" y="466" font-size="10.5" font-weight="700" fill="#111827">OutConv Head (Final 224×224 Prediction)</text>
+
+          <!-- Row 1: UpCNN Arrows -->
+          <path d="M 164 214 L 222 214" fill="none" stroke="#4b5563" stroke-width="1.7" marker-end="url(#d-arr)"/>
+          <path d="M 342 214 L 402 214" fill="none" stroke="#24558a" stroke-width="1.7" marker-end="url(#d-b)"/>
+          <path d="M 164 334 L 452 334 L 452 242" fill="none" stroke="#966316" stroke-width="1.7" marker-end="url(#d-a)"/>
+          <path d="M 502 214 L 552 214" fill="none" stroke="#24558a" stroke-width="1.7" marker-end="url(#d-b)"/>
+          <path d="M 662 214 L 712 214" fill="none" stroke="#24558a" stroke-width="1.7" marker-end="url(#d-b)"/>
+          <path d="M 814 214 L 864 214" fill="none" stroke="#24558a" stroke-width="1.7" marker-end="url(#d-b)"/>
+          <path d="M 974 214 L 1024 214" fill="none" stroke="#24558a" stroke-width="1.7" marker-end="url(#d-b)"/>
+          <path d="M 1126 214 L 1184 214" fill="none" stroke="#24558a" stroke-width="1.7" marker-end="url(#d-b)"/>
+
+          <!-- UpCNN1 Out -> OutConv Head -->
+          <path d="M 1254 242 L 1254 416 L 106 416 L 106 508" fill="none" stroke="#24558a" stroke-width="1.6" marker-end="url(#d-b)"/>
+
+          <!-- Row 2: OutConv Arrows -->
+          <path d="M 164 536 L 234 536" fill="none" stroke="#4b5563" stroke-width="1.7" marker-end="url(#d-arr)"/>
+          <path d="M 394 536 L 474 536" fill="none" stroke="#0f172a" stroke-width="1.7" marker-end="url(#d-arr)"/>
+          <path d="M 634 536 L 714 536" fill="none" stroke="#0f172a" stroke-width="1.7" marker-end="url(#d-arr)"/>
+
+          <!-- Row 1 Nodes -->
+          <g class="node-group" data-id="d_prev" onclick="selectNode('d_prev')">
+            <rect class="node-box" x="44" y="186" width="120" height="56" rx="7" fill="#f3f4f6" stroke="#4b5563" stroke-width="1.6"/>
+            <text x="104" y="209" text-anchor="middle" font-size="11.5" font-weight="700" fill="#111827">Prev Decoder</text>
+            <text x="104" y="227" text-anchor="middle" font-size="10" font-family="monospace" fill="#1f2937">B×C_in×H×W</text>
+          </g>
+          <g class="node-group" data-id="d_skip" onclick="selectNode('d_skip')">
+            <rect class="node-box" x="44" y="306" width="120" height="56" rx="7" fill="#f9eed2" stroke="#966316" stroke-width="1.6"/>
+            <text x="104" y="329" text-anchor="middle" font-size="11.5" font-weight="700" fill="#3b2403">ECSAM Skip</text>
+            <text x="104" y="347" text-anchor="middle" font-size="10" font-family="monospace" fill="#543606">B×C_s×2H×2W</text>
+          </g>
+          <g class="node-group" data-id="d_up" onclick="selectNode('d_up')">
+            <rect class="node-box" x="222" y="186" width="120" height="56" rx="6" fill="#e1ecf7" stroke="#24558a" stroke-width="1.5"/>
+            <text x="282" y="209" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0d223b">Bilinear Up 2×</text>
+            <text x="282" y="227" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#163252">B×C_in×2H×2W</text>
+          </g>
+          <g class="node-group" data-id="d_cat" onclick="selectNode('d_cat')">
+            <rect class="node-box" x="402" y="186" width="100" height="56" rx="6" fill="#f9eed2" stroke="#966316" stroke-width="1.5"/>
+            <text x="452" y="209" text-anchor="middle" font-size="11.5" font-weight="700" fill="#3b2403">Concat</text>
+            <text x="452" y="227" text-anchor="middle" font-size="9" font-family="monospace" fill="#543606">B×(C_in+C_s)×2H×2W</text>
+          </g>
+          <g class="node-group" data-id="d_c1" onclick="selectNode('d_c1')">
+            <rect class="node-box" x="552" y="186" width="110" height="56" rx="6" fill="#e1ecf7" stroke="#24558a" stroke-width="1.5"/>
+            <text x="607" y="209" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0d223b">Conv 3×3</text>
+            <text x="607" y="227" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#163252">B×C_out×2H×2W</text>
+          </g>
+          <g class="node-group" data-id="d_bn1" onclick="selectNode('d_bn1')">
+            <rect class="node-box" x="712" y="186" width="102" height="56" rx="6" fill="#e1ecf7" stroke="#24558a" stroke-width="1.5"/>
+            <text x="763" y="209" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0d223b">BN + ReLU</text>
+            <text x="763" y="227" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#163252">B×C_out×2H×2W</text>
+          </g>
+          <g class="node-group" data-id="d_c2" onclick="selectNode('d_c2')">
+            <rect class="node-box" x="864" y="186" width="110" height="56" rx="6" fill="#e1ecf7" stroke="#24558a" stroke-width="1.5"/>
+            <text x="919" y="209" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0d223b">Conv 3×3</text>
+            <text x="919" y="227" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#163252">B×C_out×2H×2W</text>
+          </g>
+          <g class="node-group" data-id="d_bn2" onclick="selectNode('d_bn2')">
+            <rect class="node-box" x="1024" y="186" width="102" height="56" rx="6" fill="#e1ecf7" stroke="#24558a" stroke-width="1.5"/>
+            <text x="1075" y="209" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0d223b">BN + ReLU</text>
+            <text x="1075" y="227" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#163252">B×C_out×2H×2W</text>
+          </g>
+          <g class="node-group" data-id="d_up_out" onclick="selectNode('d_up_out')">
+            <rect class="node-box" x="1184" y="186" width="140" height="56" rx="8" fill="#0f172a" stroke="#1e293b" stroke-width="1.6"/>
+            <text x="1254" y="209" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">UpCNN Stage Out</text>
+            <text x="1254" y="227" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#cbd5e1">B×C_out×2H×2W</text>
+          </g>
+
+          <!-- Row 2 Nodes: OutConv -->
+          <g class="node-group" data-id="d_h_in" onclick="selectNode('d_h_in')">
+            <rect class="node-box" x="44" y="508" width="120" height="56" rx="7" fill="#f3f4f6" stroke="#4b5563" stroke-width="1.6"/>
+            <text x="104" y="531" text-anchor="middle" font-size="11.5" font-weight="700" fill="#111827">UpCNN 1 Out</text>
+            <text x="104" y="549" text-anchor="middle" font-size="10" font-family="monospace" fill="#1f2937">B×64×224×224</text>
+          </g>
+          <g class="node-group" data-id="d_h_conv" onclick="selectNode('d_h_conv')">
+            <rect class="node-box" x="234" y="508" width="160" height="56" rx="7" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/>
+            <text x="314" y="531" text-anchor="middle" font-size="12" font-weight="700" fill="#0d223b">Conv 1×1 Projection</text>
+            <text x="314" y="549" text-anchor="middle" font-size="10" font-family="monospace" fill="#163252">B×1×224×224</text>
+          </g>
+          <g class="node-group" data-id="d_h_sig" onclick="selectNode('d_h_sig')">
+            <rect class="node-box" x="474" y="508" width="160" height="56" rx="7" fill="#f9eed2" stroke="#966316" stroke-width="1.6"/>
+            <text x="554" y="531" text-anchor="middle" font-size="12" font-weight="700" fill="#3b2403">Sigmoid / Logits</text>
+            <text x="554" y="549" text-anchor="middle" font-size="10" font-family="monospace" fill="#543606">B×1×224×224</text>
+          </g>
+          <g class="node-group" data-id="d_h_out" onclick="selectNode('d_h_out')">
+            <rect class="node-box" x="714" y="508" width="160" height="56" rx="8" fill="#0f172a" stroke="#1e293b" stroke-width="1.7"/>
+            <text x="794" y="531" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">Segmentation Mask</text>
+            <text x="794" y="549" text-anchor="middle" font-size="10" font-family="monospace" fill="#cbd5e1">B×1×224×224</text>
+          </g>
+        </g>
+      </svg>
+
+      <div class="canvas-hint">Kéo để di chuyển • Cuộn chuột để Zoom • Double-click khối tổng hợp ở Tab 1 để mở chi tiết atomic</div>
+    </div>
+
+    <aside class="inspector">
+      <div class="ins-header">
+        <h2 id="insTitle">Chọn một block trên sơ đồ</h2>
+        <div class="ins-tag" id="insTag">MedLangViT Interactive View</div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Vai trò</div>
+        <p id="insDesc">Kiến trúc Double U-Shape kết hợp CNN và ViT với ECSAM tại các skip connections. Chuyển 5 tab ở trên hoặc double-click khối ở Tab 1 để xem từng phép toán nhỏ nhất.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Tensor Shape</div>
+        <pre class="mono-block" id="insShape">Input : B×3×224×224, B×L
+Output: B×1×224×224</pre>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Phép toán</div>
+        <pre class="mono-block" id="insDetail">Click bất kỳ khối nào hoặc bấm Next ▶</pre>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    const NODE_INFO = {
+      // Tab 1: Overview
+      o_img: { title: "Input Image", tag: "Input", desc: "Ảnh y khoa 2D đầu vào chuẩn hóa về 3 kênh.", shape: "B×3×224×224", detail: "Ảnh X-quang / CT / MRI kích thước 224×224." },
+      o_txt: { title: "Clinical Text", tag: "Input", desc: "Mô tả lâm sàng dạng văn bản (vd: 'COVID infection').", shape: "B×L Tokens", detail: "L = số token văn bản" },
+      o_biobert: { title: "BioBERT + Linear Proj", tag: "Frozen Text Encoder", desc: "BioBERT đóng băng trích xuất ngữ nghĩa y tế, qua adapter chiếu về 64 kênh.", shape: "B×L×768 → B×L×64", detail: "Frozen BioBERT (PubMed+PMC) + Linear(768→64)" },
+      o_inconv: { title: "InConv", tag: "CNN Stem", desc: "Khối tích chập đầu vào giữ nguyên độ phân giải 224×224.", shape: "B×3×224×224 → B×64×224×224", detail: "Double Conv 3×3 + BN + ReLU (Double-click → Tab 2)" },
+      o_dcnn1: { title: "DownCNN 1", tag: "CNN Encoder", desc: "Giảm mẫu 2× xuống 112×112, tăng kênh lên 128.", shape: "B×64×224×224 → B×128×112×112", detail: "MaxPool 2×2 + Double Conv 3×3 (Double-click → Tab 2)" },
+      o_dcnn2: { title: "DownCNN 2", tag: "CNN Encoder", desc: "Giảm mẫu 2× xuống 56×56, tăng kênh lên 256.", shape: "B×128×112×112 → B×256×56×56", detail: "MaxPool 2×2 + Double Conv 3×3 (Double-click → Tab 2)" },
+      o_dcnn3: { title: "DownCNN 3", tag: "CNN Encoder", desc: "Giảm mẫu 2× xuống 28×28, tăng kênh lên 512.", shape: "B×256×56×56 → B×512×28×28", detail: "MaxPool 2×2 + Double Conv 3×3 (Double-click → Tab 2)" },
+      o_dcnn4: { title: "DownCNN 4", tag: "CNN Encoder", desc: "Giảm mẫu 2× xuống 14×14, giữ 512 kênh.", shape: "B×512×28×28 → B×512×14×14", detail: "MaxPool 2×2 + Double Conv 3×3 (Double-click → Tab 2)" },
+      o_bottle: { title: "Bottleneck", tag: "CNN Bottleneck", desc: "Nút thắt cổ chai sâu nhất của nhánh CNN ở 14×14.", shape: "B×512×14×14 → B×512×14×14", detail: "Double Conv / Residual Bottleneck → UpCNN" },
+      o_dvit1: { title: "DownViT 1", tag: "ViT Encoder", desc: "Kết hợp đặc trưng InConv và BioBERT text embedding ở lưới 14×14.", shape: "B×64×14×14", detail: "Patch + PosEnc + Text + Transformer Block (Double-click → Tab 3)" },
+      o_dvit2: { title: "DownViT 2", tag: "ViT Encoder", desc: "Kết hợp DownCNN 1 và DownViT 1 ở lưới 14×14.", shape: "B×128×14×14", detail: "Transformer Block (Double-click → Tab 3)" },
+      o_dvit3: { title: "DownViT 3", tag: "ViT Encoder", desc: "Kết hợp DownCNN 2 và DownViT 2 ở lưới 14×14.", shape: "B×256×14×14", detail: "Transformer Block (Double-click → Tab 3)" },
+      o_dvit4: { title: "DownViT 4", tag: "ViT Encoder", desc: "Kết hợp DownCNN 3 và DownViT 3 ở lưới 14×14.", shape: "B×512×14×14", detail: "Transformer Block (Double-click → Tab 3)" },
+      o_vbridge: { title: "ViT Bridge", tag: "ViT Bottleneck", desc: "Cầu nối sâu nhất của nhánh ViT nhận từ DownCNN 4 và DownViT 4.", shape: "B×512×14×14", detail: "Transformer Bridge (Double-click → Tab 3)" },
+      o_uvit_base: { title: "From ViT Bridge", tag: "Bridge Input", desc: "Đầu vào cho nhánh giải mã UpViT từ ViT Bridge.", shape: "B×512×14×14", detail: "Chuyển tiếp đặc trưng 512×14×14 lên UpViT 4" },
+      o_uvit4: { title: "UpViT 4", tag: "ViT Decoder", desc: "Giải mã ngữ cảnh toàn cục mức 4 (512 kênh).", shape: "B×512×14×14", detail: "Transformer Block → Recon 4 (Double-click → Tab 3)" },
+      o_uvit3: { title: "UpViT 3", tag: "ViT Decoder", desc: "Giải mã ngữ cảnh toàn cục mức 3 (256 kênh).", shape: "B×512×14×14 → B×256×14×14", detail: "Transformer Block → Recon 3 (Double-click → Tab 3)" },
+      o_uvit2: { title: "UpViT 2", tag: "ViT Decoder", desc: "Giải mã ngữ cảnh toàn cục mức 2 (128 kênh).", shape: "B×256×14×14 → B×128×14×14", detail: "Transformer Block → Recon 2 (Double-click → Tab 3)" },
+      o_uvit1: { title: "UpViT 1", tag: "ViT Decoder", desc: "Giải mã ngữ cảnh toàn cục mức 1 (64 kênh).", shape: "B×128×14×14 → B×64×14×14", detail: "Transformer Block → Recon 1 (Double-click → Tab 3)" },
+      o_rec1: { title: "Recon 1", tag: "Reconstruct", desc: "Khôi phục lưới 14×14 về độ phân giải 224×224.", shape: "B×64×14×14 → B×64×224×224", detail: "Reshape + Bilinear Up + Conv 3×3 + BN + ReLU" },
+      o_rec2: { title: "Recon 2", tag: "Reconstruct", desc: "Khôi phục lưới 14×14 về độ phân giải 112×112.", shape: "B×128×14×14 → B×128×112×112", detail: "Reshape + Bilinear Up + Conv 3×3 + BN + ReLU" },
+      o_rec3: { title: "Recon 3", tag: "Reconstruct", desc: "Khôi phục lưới 14×14 về độ phân giải 56×56.", shape: "B×256×14×14 → B×256×56×56", detail: "Reshape + Bilinear Up + Conv 3×3 + BN + ReLU" },
+      o_rec4: { title: "Recon 4", tag: "Reconstruct", desc: "Khôi phục lưới 14×14 về độ phân giải 28×28.", shape: "B×512×14×14 → B×512×28×28", detail: "Reshape + Bilinear Up + Conv 3×3 + BN + ReLU" },
+      o_add1: { title: "Skip Add 1", tag: "Merge", desc: "Cộng đặc trưng InConv và Recon 1 trước khi vào ECSAM 1.", shape: "B×64×224×224", detail: "X₁ = InConv + Recon₁" },
+      o_add2: { title: "Skip Add 2", tag: "Merge", desc: "Cộng đặc trưng DownCNN 1 và Recon 2 trước khi vào ECSAM 2.", shape: "B×128×112×112", detail: "X₂ = DownCNN₁ + Recon₂" },
+      o_add3: { title: "Skip Add 3", tag: "Merge", desc: "Cộng đặc trưng DownCNN 2 và Recon 3 trước khi vào ECSAM 3.", shape: "B×256×56×56", detail: "X₃ = DownCNN₂ + Recon₃" },
+      o_add4: { title: "Skip Add 4", tag: "Merge", desc: "Cộng đặc trưng DownCNN 3 và Recon 4 trước khi vào ECSAM 4.", shape: "B×512×28×28", detail: "X₄ = DownCNN₃ + Recon₄" },
+      o_ecsam1: { title: "ECSAM 1", tag: "Skip Attention", desc: "Enhanced Channel-Spatial Attention tại mức 224×224.", shape: "B×64×224×224", detail: "Channel Self-Attn + SAM + γ Residual (Double-click → Tab 4)" },
+      o_ecsam2: { title: "ECSAM 2", tag: "Skip Attention", desc: "Enhanced Channel-Spatial Attention tại mức 112×112.", shape: "B×128×112×112", detail: "Channel Self-Attn + SAM + γ Residual (Double-click → Tab 4)" },
+      o_ecsam3: { title: "ECSAM 3", tag: "Skip Attention", desc: "Enhanced Channel-Spatial Attention tại mức 56×56.", shape: "B×256×56×56", detail: "Channel Self-Attn + SAM + γ Residual (Double-click → Tab 4)" },
+      o_ecsam4: { title: "ECSAM 4", tag: "Skip Attention", desc: "Enhanced Channel-Spatial Attention tại mức 28×28.", shape: "B×512×28×28", detail: "Channel Self-Attn + SAM + γ Residual (Double-click → Tab 4)" },
+      o_ucnn_base: { title: "From Bottleneck", tag: "Decoder Input", desc: "Đặc trưng sâu nhất 512×14×14 từ Bottleneck đi vào UpCNN 4.", shape: "B×512×14×14", detail: "Đầu vào khởi đầu nhánh giải mã CNN" },
+      o_ucnn4: { title: "UpCNN 4", tag: "CNN Decoder", desc: "Upsample 2× và ghép skip từ ECSAM 4 tại 28×28.", shape: "B×512×14×14 → B×256×28×28", detail: "Bilinear Up 2× + Concat + Double Conv (Double-click → Tab 5)" },
+      o_ucnn3: { title: "UpCNN 3", tag: "CNN Decoder", desc: "Upsample 2× và ghép skip từ ECSAM 3 tại 56×56.", shape: "B×256×28×28 → B×128×56×56", detail: "Bilinear Up 2× + Concat + Double Conv (Double-click → Tab 5)" },
+      o_ucnn2: { title: "UpCNN 2", tag: "CNN Decoder", desc: "Upsample 2× và ghép skip từ ECSAM 2 tại 112×112.", shape: "B×128×56×56 → B×64×112×112", detail: "Bilinear Up 2× + Concat + Double Conv (Double-click → Tab 5)" },
+      o_ucnn1: { title: "UpCNN 1", tag: "CNN Decoder", desc: "Upsample 2× và ghép skip từ ECSAM 1 tại 224×224.", shape: "B×64×112×112 → B×64×224×224", detail: "Bilinear Up 2× + Concat + Double Conv (Double-click → Tab 5)" },
+      o_out: { title: "Conv 1×1 Head", tag: "Output Head", desc: "Chiếu 64 kênh về 1 kênh mặt nạ phân đoạn.", shape: "B×64×224×224 → B×1×224×224", detail: "Conv 1×1 → Logits / Sigmoid Mask" },
+
+      // Tab 2: Vision / DownCNN Atomic
+      v_in: { title: "Input Image", tag: "Input", desc: "Ảnh đầu vào 3 kênh kích thước 224×224.", shape: "B×3×224×224", detail: "Đi vào khối Stem / InConv" },
+      v_in_c1: { title: "Conv 3×3 (InConv 1)", tag: "Spatial Conv", desc: "Tích chập 3×3 đầu tiên mở rộng 3 → 64 kênh.", shape: "B×3×224×224 → B×64×224×224", detail: "Kernel 3×3, Stride 1, Padding 1" },
+      v_in_bn1: { title: "BatchNorm + ReLU", tag: "Norm & Act", desc: "Chuẩn hóa batch và kích hoạt phi tuyến ReLU.", shape: "B×64×224×224", detail: "BatchNorm2d → ReLU" },
+      v_in_c2: { title: "Conv 3×3 (InConv 2)", tag: "Spatial Conv", desc: "Tích chập 3×3 thứ hai tinh chỉnh đặc trưng nông 64 kênh.", shape: "B×64×224×224", detail: "Kernel 3×3, Stride 1, Padding 1" },
+      v_in_bn2: { title: "BatchNorm + ReLU", tag: "Norm & Act", desc: "Chuẩn hóa batch và kích hoạt ReLU.", shape: "B×64×224×224", detail: "BatchNorm2d → ReLU" },
+      v_in_out: { title: "InConv Output", tag: "Output", desc: "Đặc trưng mức 224×224 gửi sang DownCNN 1, DownViT 1 và ECSAM 1.", shape: "B×64×224×224", detail: "Giữ biên cạnh độ phân giải gốc" },
+      v_stage_in: { title: "Stage Input", tag: "Input", desc: "Đầu vào của một tầng DownCNN.", shape: "B×C_in×H×W", detail: "Từ tầng trước" },
+      v_pool: { title: "MaxPool 2×2", tag: "Downsampling", desc: "Giảm kích thước không gian đi một nửa.", shape: "B×C_in×H×W → B×C_in×H/2×W/2", detail: "Kernel 2×2, Stride 2" },
+      v_c1: { title: "Conv 3×3 (Stage 1)", tag: "Spatial Conv", desc: "Tích chập 3×3 biến đổi số kênh C_in → C_out.", shape: "B×C_in×H/2×W/2 → B×C_out×H/2×W/2", detail: "Kernel 3×3, Stride 1" },
+      v_bn1: { title: "BatchNorm", tag: "Norm", desc: "Chuẩn hóa phân phối kênh.", shape: "B×C_out×H/2×W/2", detail: "BatchNorm2d" },
+      v_act1: { title: "ReLU + Conv 3×3", tag: "Conv & Act", desc: "Kích hoạt ReLU và lớp tích chập 3×3 thứ hai.", shape: "B×C_out×H/2×W/2", detail: "ReLU → Conv 3×3" },
+      v_bn2: { title: "BatchNorm", tag: "Norm", desc: "Chuẩn hóa trước khi cộng nhánh residual.", shape: "B×C_out×H/2×W/2", detail: "BatchNorm2d" },
+      v_act2: { title: "Conv 1×1 Projection", tag: "Channel Proj", desc: "Chiếu tuyến tính 1×1 để khớp số kênh trước cộng residual.", shape: "B×C_out×H/2×W/2", detail: "Kernel 1×1" },
+      v_add: { title: "Residual Addition", tag: "Merge", desc: "Cộng nhánh chính với nhánh skip residual.", shape: "B×C_out×H/2×W/2", detail: "Main + Skip" },
+      v_stage_out: { title: "Stage Output", tag: "Output", desc: "Kích hoạt ReLU sau cộng residual để ra đặc trưng tầng.", shape: "B×C_out×H/2×W/2", detail: "ReLU(Main + Skip)" },
+      v_s1: { title: "DownCNN 1 Feature", tag: "Multi-Scale", desc: "Đặc trưng mức 112×112 gửi sang DownViT 2 và ECSAM 2.", shape: "B×128×112×112", detail: "Scale 1/2" },
+      v_s2: { title: "DownCNN 2 Feature", tag: "Multi-Scale", desc: "Đặc trưng mức 56×56 gửi sang DownViT 3 và ECSAM 3.", shape: "B×256×56×56", detail: "Scale 1/4" },
+      v_s3: { title: "DownCNN 3 Feature", tag: "Multi-Scale", desc: "Đặc trưng mức 28×28 gửi sang DownViT 4 và ECSAM 4.", shape: "B×512×28×28", detail: "Scale 1/8" },
+      v_s4: { title: "DownCNN 4 Feature", tag: "Multi-Scale", desc: "Đặc trưng mức 14×14 gửi sang ViT Bridge.", shape: "B×512×14×14", detail: "Scale 1/16" },
+      v_sb: { title: "Bottleneck Feature", tag: "Bottleneck", desc: "Đặc trưng sâu nhất của CNN gửi trực tiếp vào UpCNN 4.", shape: "B×512×14×14", detail: "Scale 1/16" },
+
+      // Tab 3: Language-Vision ViT Atomic
+      l_txt_in: { title: "Clinical Text", tag: "Input", desc: "Câu mô tả lâm sàng đã tokenize.", shape: "B×L Tokens", detail: "Độ dài L token" },
+      l_biobert: { title: "BioBERT (Frozen)", tag: "Frozen Encoder", desc: "Mô hình ngôn ngữ y sinh pretrain trên PubMed + PMC, giữ nguyên trọng số.", shape: "B×L → B×L×768", detail: "Frozen weights" },
+      l_tproj: { title: "Linear Adapter", tag: "Projection", desc: "Chiếu vector 768 chiều về 64 kênh để ghép vào DownViT 1.", shape: "B×L×768 → B×L×64", detail: "Linear(768 → 64)" },
+      l_vis_in: { title: "CNN Feature", tag: "Input", desc: "Đặc trưng từ tầng DownCNN tương ứng.", shape: "B×C×H×W", detail: "H×W ∈ {224², 112², 56², 28², 14²}" },
+      l_patch: { title: "Patch Conv / Pool", tag: "Patchify", desc: "Đưa bản đồ đặc trưng về lưới cố định 14×14.", shape: "B×C×H×W → B×C×14×14", detail: "Adaptive Pool / Strided Patch Conv" },
+      l_flat: { title: "Flatten + PosEnc", tag: "Tokenize", desc: "Trải phẳng thành 196 tokens và cộng mã hóa vị trí.", shape: "B×C×14×14 → B×196×C", detail: "N = 14×14 = 196" },
+      l_add_txt: { title: "Text-Image Fusion (+)", tag: "Merge", desc: "Cộng đặc trưng token ảnh với token ngôn ngữ.", shape: "B×196×C", detail: "Visual Tokens + Text Embed" },
+      l_ln1: { title: "LayerNorm 1", tag: "Norm", desc: "Chuẩn hóa trước Multi-Head Self-Attention.", shape: "B×N×C", detail: "LayerNorm(C)" },
+      l_mhsa: { title: "Multi-Head Self-Attention", tag: "Attention", desc: "Học tương quan toàn cục giữa các patch và ngữ nghĩa y tế.", shape: "B×N×C → B×N×C", detail: "Multi-Head Attention" },
+      l_add1: { title: "Residual Add 1", tag: "Merge", desc: "Cộng skip quanh khối Attention.", shape: "B×N×C", detail: "x + Attn(LN(x))" },
+      l_ln2: { title: "LayerNorm 2", tag: "Norm", desc: "Chuẩn hóa trước mạng FFN.", shape: "B×N×C", detail: "LayerNorm(C)" },
+      l_ffn1: { title: "Linear Expansion", tag: "FFN", desc: "Mở rộng chiều ẩn gấp 4 lần.", shape: "B×N×C → B×N×4C", detail: "Linear(C → 4C)" },
+      l_gelu: { title: "GELU Activation", tag: "Activation", desc: "Kích hoạt phi tuyến GELU.", shape: "B×N×4C", detail: "GELU" },
+      l_ffn2: { title: "Linear Projection", tag: "FFN", desc: "Chiếu ngược chiều ẩn từ 4C về C.", shape: "B×N×4C → B×N×C", detail: "Linear(4C → C)" },
+      l_add2: { title: "Residual Add 2", tag: "Merge", desc: "Cộng skip quanh khối FFN.", shape: "B×N×C", detail: "x + FFN(LN(x))" },
+      l_rec_in: { title: "UpViT Tokens", tag: "Input", desc: "Chuỗi 196 tokens đầu ra từ mỗi tầng UpViT.", shape: "B×196×C", detail: "N = 14×14" },
+      l_reshape: { title: "Reshape 2D", tag: "Shape Op", desc: "Đưa chuỗi 196 tokens về bản đồ không gian 14×14.", shape: "B×196×C → B×C×14×14", detail: "196 → 14×14" },
+      l_upsample: { title: "Bilinear Upsample", tag: "Upsampling", desc: "Phóng đại về kích thước H×W của tầng skip tương ứng.", shape: "B×C×14×14 → B×C×H×W", detail: "Bilinear Interpolation" },
+      l_rconv: { title: "Conv 3×3", tag: "Spatial Conv", desc: "Làm mượt đặc trưng sau khi phóng đại.", shape: "B×C×H×W", detail: "Kernel 3×3, Stride 1" },
+      l_rbn: { title: "BatchNorm", tag: "Norm", desc: "Chuẩn hóa theo batch.", shape: "B×C×H×W", detail: "BatchNorm2d" },
+      l_ract: { title: "ReLU Activation", tag: "Activation", desc: "Kích hoạt phi tuyến ReLU.", shape: "B×C×H×W", detail: "ReLU" },
+      l_rec_out: { title: "Recon Output", tag: "Output", desc: "Gửi sang phép cộng (+) trước ECSAM.", shape: "B×C×H×W", detail: "Khớp kích thước với DownCNN_i" },
+
+      // Tab 4: ECSAM Atomic
+      e_cnn_in: { title: "DownCNN Skip", tag: "Input", desc: "Đặc trưng không gian chi tiết từ nhánh DownCNN.", shape: "B×C×H×W", detail: "InConv / DownCNN 1..3" },
+      e_vit_in: { title: "Recon UpViT", tag: "Input", desc: "Đặc trưng ngữ nghĩa văn bản-hình ảnh từ nhánh UpViT + Recon.", shape: "B×C×H×W", detail: "Recon 1..4" },
+      e_in_add: { title: "Element-wise Add (+)", tag: "Input Merge", desc: "Hợp nhất đặc trưng CNN và ViT cùng kích thước thành X.", shape: "B×C×H×W", detail: "X = DownCNN_i + Recon_i" },
+      e_qk: { title: "Shared QK Conv 1×1", tag: "Channel Attn", desc: "1 lớp Conv 1×1 + BN + ReLU sinh đồng thời Q và K, giảm tham số.", shape: "B×C×H×W → Q, K: B×C/r×HW", detail: "Shared 1×1 Conv → Split Q, K" },
+      e_qkmul: { title: "MatMul Q ⊗ K", tag: "Channel Attn", desc: "Tính ma trận tương quan động giữa các kênh.", shape: "B×C/r×HW ⊗ B×HW×C/r → B×C/r×C/r", detail: "Channel Energy Matrix" },
+      e_softmax: { title: "Softmax", tag: "Channel Attn", desc: "Chuẩn hóa ma trận tương quan kênh thành trọng số attention A.", shape: "B×C/r×C/r", detail: "A = Softmax(Q ⊗ K)" },
+      e_v: { title: "V Conv 1×1", tag: "Channel Attn", desc: "Nhánh chiếu Value riêng biệt qua Conv 1×1 + BN + ReLU.", shape: "B×C×H×W → B×C/r×HW", detail: "Conv 1×1 → BN → ReLU" },
+      e_av: { title: "MatMul A ⊗ V", tag: "Channel Attn", desc: "Nhân ma trận attention kênh A với Value V.", shape: "B×C/r×C/r ⊗ B×C/r×HW → B×C/r×HW", detail: "V'_low = A ⊗ V" },
+      e_gconv: { title: "GroupConv + BN", tag: "Channel Restore", desc: "Khôi phục số kênh từ C/r về lại C ban đầu.", shape: "B×C/r×H×W → B×C×H×W", detail: "GroupConv 1×1 + BatchNorm → V'" },
+      e_avg: { title: "Channel AvgPool", tag: "SAM", desc: "Lấy trung bình dọc trục kênh cho nhánh không gian.", shape: "B×C×H×W → B×1×H×W", detail: "AvgPool across C" },
+      e_max: { title: "Channel MaxPool", tag: "SAM", desc: "Lấy cực đại dọc trục kênh để nhấn mạnh vùng nổi bật.", shape: "B×C×H×W → B×1×H×W", detail: "MaxPool across C" },
+      e_cat: { title: "Concat", tag: "SAM", desc: "Ghép 2 bản đồ AvgPool và MaxPool theo chiều kênh.", shape: "B×1×H×W + B×1×H×W → B×2×H×W", detail: "Concat([avg, max])" },
+      e_sconv: { title: "Conv k×k", tag: "SAM", desc: "Tích chập không gian gom ngữ cảnh vùng lân cận.", shape: "B×2×H×W → B×1×H×W", detail: "Spatial Conv k×k" },
+      e_sig: { title: "Sigmoid", tag: "SAM", desc: "Tạo mặt nạ không gian S trong khoảng (0, 1).", shape: "B×1×H×W", detail: "S = σ(Conv(Concat))" },
+      e_smul: { title: "Spatial Multiply (⊗)", tag: "Spatial Mod", desc: "Nhân từng phần tử V' với mặt nạ không gian S.", shape: "B×C×H×W ⊗ B×1×H×W → B×C×H×W", detail: "X' = V' ⊙ S" },
+      e_gamma: { title: "Learnable Scale γ", tag: "Residual Scale", desc: "Hệ số scale học được theo kênh, khởi tạo γ = 0 để ổn định training.", shape: "1×C×1×1", detail: "γ · X' (init γ = 0)" },
+      e_res_add: { title: "Residual Add (+)", tag: "Residual", desc: "Cộng nhánh attention đã scale với input X ban đầu.", shape: "B×C×H×W", detail: "O = γ · X' + X" },
+      e_out: { title: "ECSAM Output O", tag: "Output", desc: "Đặc trưng skip đã tinh chỉnh gửi sang UpCNN.", shape: "B×C×H×W", detail: "Skip Connection → UpCNN_i" },
+
+      // Tab 5: CNN Decoder Atomic
+      d_prev: { title: "Prev Decoder Feature", tag: "Input", desc: "Đặc trưng từ Bottleneck hoặc tầng UpCNN trước đó.", shape: "B×C_in×H×W", detail: "Đi vào Bilinear Up 2×" },
+      d_skip: { title: "ECSAM Skip Feature", tag: "Input", desc: "Đặc trưng skip đã qua ECSAM ở độ phân giải 2H×2W.", shape: "B×C_s×2H×2W", detail: "Từ ECSAM 1..4" },
+      d_up: { title: "Bilinear Upsample 2×", tag: "Upsampling", desc: "Phóng đại độ phân giải không gian lên gấp đôi.", shape: "B×C_in×H×W → B×C_in×2H×2W", detail: "Bilinear Upsample (scale=2)" },
+      d_cat: { title: "Concatenation", tag: "Merge", desc: "Ghép đặc trưng upsample và ECSAM skip theo chiều kênh.", shape: "B×(C_in+C_s)×2H×2W", detail: "Concat([x_up, ecsam_skip])" },
+      d_c1: { title: "Conv 3×3 (1)", tag: "Spatial Conv", desc: "Tích chập 3×3 đầu tiên hòa trộn skip và giảm số kênh về C_out.", shape: "B×(C_in+C_s)×2H×2W → B×C_out×2H×2W", detail: "Kernel 3×3, Stride 1" },
+      d_bn1: { title: "BatchNorm + ReLU", tag: "Norm & Act", desc: "Chuẩn hóa batch và kích hoạt ReLU.", shape: "B×C_out×2H×2W", detail: "BatchNorm2d → ReLU" },
+      d_c2: { title: "Conv 3×3 (2)", tag: "Spatial Conv", desc: "Tích chập 3×3 thứ hai tinh chỉnh biên phân đoạn.", shape: "B×C_out×2H×2W", detail: "Kernel 3×3, Stride 1" },
+      d_bn2: { title: "BatchNorm + ReLU", tag: "Norm & Act", desc: "Chuẩn hóa batch và kích hoạt ReLU.", shape: "B×C_out×2H×2W", detail: "BatchNorm2d → ReLU" },
+      d_up_out: { title: "UpCNN Stage Out", tag: "Output", desc: "Chuyển lên tầng UpCNN tiếp theo hoặc sang OutConv Head.", shape: "B×C_out×2H×2W", detail: "28² → 56² → 112² → 224²" },
+      d_h_in: { title: "UpCNN 1 Output", tag: "Input", desc: "Bản đồ đặc trưng cuối cùng ở độ phân giải gốc 224×224.", shape: "B×64×224×224", detail: "Đầu vào OutConv Head" },
+      d_h_conv: { title: "Conv 1×1 Projection", tag: "Output Conv", desc: "Chiếu 64 kênh về 1 kênh logit phân đoạn.", shape: "B×64×224×224 → B×1×224×224", detail: "Kernel 1×1" },
+      d_h_sig: { title: "Sigmoid / Logits", tag: "Activation", desc: "Chuyển đổi logit thành xác suất từng pixel trong [0, 1].", shape: "B×1×224×224", detail: "σ(logits)" },
+      d_h_out: { title: "Segmentation Mask", tag: "Output", desc: "Mặt nạ phân đoạn tổn thương y khoa hoàn chỉnh.", shape: "B×1×224×224", detail: "Final Output" }
+    };
+
+    const VIEW_STEPS = {
+      overview: [
+        { label: "1. Inputs", ids: ["o_img", "o_txt", "o_biobert"], focus: "o_biobert" },
+        { label: "2. DownCNN", ids: ["o_inconv", "o_dcnn1", "o_dcnn2", "o_dcnn3", "o_dcnn4", "o_bottle"], focus: "o_dcnn2" },
+        { label: "3. DownViT", ids: ["o_dvit1", "o_dvit2", "o_dvit3", "o_dvit4", "o_vbridge"], focus: "o_dvit1" },
+        { label: "4. UpViT+Rec", ids: ["o_uvit_base", "o_uvit4", "o_uvit3", "o_uvit2", "o_uvit1", "o_rec4", "o_rec3", "o_rec2", "o_rec1"], focus: "o_rec1" },
+        { label: "5. ECSAM", ids: ["o_add1", "o_add2", "o_add3", "o_add4", "o_ecsam1", "o_ecsam2", "o_ecsam3", "o_ecsam4"], focus: "o_ecsam1" },
+        { label: "6. UpCNN", ids: ["o_ucnn_base", "o_ucnn4", "o_ucnn3", "o_ucnn2", "o_ucnn1", "o_out"], focus: "o_out" }
+      ],
+      vision: [
+        { label: "1. InConv", ids: ["v_in", "v_in_c1", "v_in_bn1", "v_in_c2", "v_in_bn2", "v_in_out"], focus: "v_in_c1" },
+        { label: "2. Pool+Conv", ids: ["v_stage_in", "v_pool", "v_c1", "v_bn1", "v_act1", "v_bn2"], focus: "v_pool" },
+        { label: "3. Residual", ids: ["v_act2", "v_add", "v_stage_out"], focus: "v_add" },
+        { label: "4. Scales", ids: ["v_s1", "v_s2", "v_s3", "v_s4", "v_sb"], focus: "v_sb" }
+      ],
+      vit: [
+        { label: "1. BioBERT", ids: ["l_txt_in", "l_biobert", "l_tproj"], focus: "l_biobert" },
+        { label: "2. Patchify", ids: ["l_vis_in", "l_patch", "l_flat", "l_add_txt"], focus: "l_patch" },
+        { label: "3. MHSA", ids: ["l_ln1", "l_mhsa", "l_add1"], focus: "l_mhsa" },
+        { label: "4. FFN", ids: ["l_ln2", "l_ffn1", "l_gelu", "l_ffn2", "l_add2"], focus: "l_ffn1" },
+        { label: "5. Reconstruct", ids: ["l_rec_in", "l_reshape", "l_upsample", "l_rconv", "l_rbn", "l_ract", "l_rec_out"], focus: "l_upsample" }
+      ],
+      ecsam: [
+        { label: "1. Merge X", ids: ["e_cnn_in", "e_vit_in", "e_in_add"], focus: "e_in_add" },
+        { label: "2. Chan Attn", ids: ["e_qk", "e_qkmul", "e_softmax", "e_v", "e_av", "e_gconv"], focus: "e_qk" },
+        { label: "3. SAM", ids: ["e_avg", "e_max", "e_cat", "e_sconv", "e_sig"], focus: "e_sconv" },
+        { label: "4. Residual", ids: ["e_smul", "e_gamma", "e_res_add", "e_out"], focus: "e_gamma" }
+      ],
+      decoder: [
+        { label: "1. Up+Concat", ids: ["d_prev", "d_skip", "d_up", "d_cat"], focus: "d_up" },
+        { label: "2. DoubleConv", ids: ["d_c1", "d_bn1", "d_c2", "d_bn2", "d_up_out"], focus: "d_c1" },
+        { label: "3. OutConv", ids: ["d_h_in", "d_h_conv", "d_h_sig", "d_h_out"], focus: "d_h_conv" }
+      ]
+    };
+
+    let activeView = "overview";
+    let currentStep = -1;
+    let scale = 1, tx = 0, ty = 0;
+    let dragging = false, startX = 0, startY = 0;
+    const canvasWrap = document.getElementById("canvasWrap");
+
+    function getActiveSvg() { return document.getElementById(`svg-${activeView}`); }
+    function updateTransform() {
+      const vp = getActiveSvg().querySelector(".viewport");
+      if (vp) vp.setAttribute("transform", `translate(${tx}, ${ty}) scale(${scale})`);
+    }
+    function zoomBy(factor) { scale = Math.min(2.8, Math.max(0.45, scale * factor)); updateTransform(); }
+    function resetView() { scale = 1; tx = 0; ty = 0; updateTransform(); }
+
+    function switchView(view) {
+      activeView = view;
+      document.querySelectorAll(".diagram-svg").forEach(el => el.classList.remove("active"));
+      document.getElementById(`svg-${view}`).classList.add("active");
+      document.querySelectorAll(".tab-btn").forEach(el => el.classList.remove("active"));
+      document.getElementById(`tab-${view}`).classList.add("active");
+      clearWalkthrough();
+      resetView();
+      if (view === "vision") selectNode("v_in_c1");
+      else if (view === "vit") selectNode("l_mhsa");
+      else if (view === "ecsam") selectNode("e_qk");
+      else if (view === "decoder") selectNode("d_up");
+      else selectNode("o_ecsam1");
+    }
+
+    canvasWrap.addEventListener("wheel", (e) => { e.preventDefault(); zoomBy(e.deltaY < 0 ? 1.09 : 0.91); }, { passive: false });
+    canvasWrap.addEventListener("mousedown", (e) => {
+      if (e.target.closest(".node-group") || e.target.closest(".step-pill")) return;
+      dragging = true; startX = e.clientX - tx; startY = e.clientY - ty;
+    });
+    window.addEventListener("mousemove", (e) => {
+      if (!dragging) return;
+      tx = e.clientX - startX; ty = e.clientY - startY; updateTransform();
+    });
+    window.addEventListener("mouseup", () => { dragging = false; });
+
+    function selectNode(id) {
+      getActiveSvg().querySelectorAll(".node-group").forEach(el => {
+        el.classList.remove("active", "dimmed");
+        if (el.dataset.id === id) el.classList.add("active");
+      });
+      renderInspector(id);
+    }
+
+    function renderInspector(id) {
+      const info = NODE_INFO[id];
+      if (!info) return;
+      document.getElementById("insTitle").textContent = info.title;
+      document.getElementById("insTag").textContent = info.tag;
+      document.getElementById("insDesc").textContent = info.desc;
+      document.getElementById("insShape").textContent = info.shape;
+      document.getElementById("insDetail").textContent = info.detail;
+    }
+
+    function applyStep() {
+      const steps = VIEW_STEPS[activeView];
+      if (currentStep < 0) { clearWalkthrough(); return; }
+      const st = steps[currentStep];
+      document.getElementById("stepLabel").textContent = st.label;
+      getActiveSvg().querySelectorAll(".node-group").forEach(el => {
+        const hit = st.ids.includes(el.dataset.id);
+        el.classList.toggle("active", hit);
+        el.classList.toggle("dimmed", !hit);
+      });
+      renderInspector(st.focus);
+    }
+
+    function nextStep() { const steps = VIEW_STEPS[activeView]; currentStep = (currentStep + 1) % steps.length; applyStep(); }
+    function prevStep() { const steps = VIEW_STEPS[activeView]; currentStep = currentStep <= 0 ? steps.length - 1 : currentStep - 1; applyStep(); }
+    function clearWalkthrough() {
+      currentStep = -1;
+      document.getElementById("stepLabel").textContent = "All Blocks";
+      getActiveSvg().querySelectorAll(".node-group").forEach(el => el.classList.remove("active", "dimmed"));
+    }
+    function toggleTheme() { document.body.classList.toggle("dark"); }
+    function exportSvg() {
+      const clone = getActiveSvg().cloneNode(true);
+      clone.querySelector(".viewport").removeAttribute("transform");
+      const data = new XMLSerializer().serializeToString(clone);
+      const blob = new Blob([data], { type: "image/svg+xml;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = `medlangvit-${activeView}.svg`; a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function escXml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function exportDrawio() {
+      const svgs = Array.from(document.querySelectorAll("svg.diagram-svg"));
+      const diagrams = svgs.map((svgEl, tabIdx) => {
+        const id = svgEl.id.replace("svg-", "");
+        const tabBtn = document.getElementById(`tab-${id}`);
+        const name = tabBtn ? tabBtn.textContent.trim() : `Page ${tabIdx + 1}`;
+        const cells = ['<mxCell id="0"/>', '<mxCell id="1" parent="0"/>'];
+        let cid = 2;
+
+        svgEl.querySelectorAll(".node-group").forEach(g => {
+          const rect = g.querySelector("rect.node-box");
+          const circle = g.querySelector("circle.node-box");
+          const texts = Array.from(g.querySelectorAll("text")).map(t => t.textContent.trim()).filter(Boolean);
+          const label = texts.join("<br>");
+          if (rect) {
+            const x = rect.getAttribute("x"), y = rect.getAttribute("y");
+            const w = rect.getAttribute("width"), h = rect.getAttribute("height");
+            const fill = rect.getAttribute("fill") || "#ffffff";
+            const stroke = rect.getAttribute("stroke") || "#000000";
+            const sw = rect.getAttribute("stroke-width") || "1.5";
+            const firstTxt = g.querySelector("text");
+            const fc = (firstTxt && firstTxt.getAttribute("fill")) || "#111827";
+            const style = `rounded=1;whiteSpace=wrap;html=1;fillColor=${fill};strokeColor=${stroke};strokeWidth=${sw};fontColor=${fc};fontSize=11;`;
+            cells.push(`<mxCell id="${cid++}" value="${escXml(label)}" style="${style}" vertex="1" parent="1"><mxGeometry x="${x}" y="${y}" width="${w}" height="${h}" as="geometry"/></mxCell>`);
+          } else if (circle) {
+            const cx = parseFloat(circle.getAttribute("cx")), cy = parseFloat(circle.getAttribute("cy")), r = parseFloat(circle.getAttribute("r"));
+            const fill = circle.getAttribute("fill") || "#ffffff";
+            const stroke = circle.getAttribute("stroke") || "#000000";
+            const sw = circle.getAttribute("stroke-width") || "1.5";
+            const firstTxt = g.querySelector("text");
+            const fc = (firstTxt && firstTxt.getAttribute("fill")) || "#111827";
+            const style = `ellipse;whiteSpace=wrap;html=1;fillColor=${fill};strokeColor=${stroke};strokeWidth=${sw};fontColor=${fc};fontSize=12;fontStyle=1;`;
+            cells.push(`<mxCell id="${cid++}" value="${escXml(label)}" style="${style}" vertex="1" parent="1"><mxGeometry x="${cx - r}" y="${cy - r}" width="${r * 2}" height="${r * 2}" as="geometry"/></mxCell>`);
+          }
+        });
+
+        svgEl.querySelectorAll(".viewport > path").forEach(p => {
+          const d = p.getAttribute("d") || "";
+          const nums = (d.match(/-?\d+(?:\.\d+)?/g) || []).map(Number);
+          if (nums.length < 4) return;
+          const pts = [];
+          for (let i = 0; i < nums.length - 1; i += 2) pts.push([nums[i], nums[i + 1]]);
+          const stroke = p.getAttribute("stroke") || "#4b5563";
+          const sw = p.getAttribute("stroke-width") || "1.5";
+          const dashed = p.getAttribute("stroke-dasharray") ? "dashed=1;" : "";
+          const style = `edgeStyle=orthogonalEdgeStyle;rounded=0;${dashed}strokeColor=${stroke};strokeWidth=${sw};endArrow=classic;`;
+          const src = `<mxPoint x="${pts[0][0]}" y="${pts[0][1]}" as="sourcePoint"/>`;
+          const tgt = `<mxPoint x="${pts[pts.length - 1][0]}" y="${pts[pts.length - 1][1]}" as="targetPoint"/>`;
+          const mids = pts.slice(1, -1).map(pt => `<mxPoint x="${pt[0]}" y="${pt[1]}"/>`).join("");
+          const arr = mids ? `<Array as="points">${mids}</Array>` : "";
+          cells.push(`<mxCell id="${cid++}" style="${style}" edge="1" parent="1"><mxGeometry relative="1" as="geometry">${src}${tgt}${arr}</mxGeometry></mxCell>`);
+        });
+
+        return `<diagram id="${escXml(id)}" name="${escXml(name)}"><mxGraphModel dx="1440" dy="760" grid="1" gridSize="10" page="1" pageWidth="1440" pageHeight="760"><root>${cells.join("")}</root></mxGraphModel></diagram>`;
+      });
+
+      const xml = `<mxfile host="app.diagrams.net" type="device">${diagrams.join("")}</mxfile>`;
+      const blob = new Blob([xml], { type: "application/xml;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = "medlangvit-architecture.drawio"; a.click();
+      URL.revokeObjectURL(url);
+    }
+  </script>
+</body>
+</html>

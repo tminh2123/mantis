@@ -1,0 +1,376 @@
+#!/usr/bin/env python3
+"""Training & Evaluation entry point for Prism Dual-Domain Text-Guided Segmentation."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import os
+import random
+import tempfile
+from datetime import datetime
+from pathlib import Path
+
+os.environ["TOKENIZERS_PARALLELISM"] = "false"
+
+import cv2
+import numpy as np
+import torch
+import torch.nn as nn
+import yaml
+from torch.optim.lr_scheduler import CosineAnnealingLR
+from transformers import AutoTokenizer
+
+from datasets import get_dataloader
+from models import PrismLoss, PrismUNet
+from utils import compute_dice_iou
+
+
+def set_seed(seed: int) -> None:
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    torch.cuda.manual_seed_all(seed)
+
+
+def load_config(path: str) -> dict:
+    with open(path, "r", encoding="utf-8") as f:
+        return yaml.safe_load(f)
+
+
+def setup_logger(log_path: Path) -> logging.Logger:
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    logger = logging.getLogger("prism")
+    logger.setLevel(logging.INFO)
+    logger.handlers = []
+
+    fmt_console = logging.Formatter("%(asctime)s - %(message)s", "%H:%M:%S")
+    fmt_file = logging.Formatter("%(asctime)s - %(levelname)s - %(message)s")
+
+    ch = logging.StreamHandler()
+    ch.setFormatter(fmt_console)
+    fh = logging.FileHandler(log_path, mode="w", encoding="utf-8")
+    fh.setFormatter(fmt_file)
+
+    logger.addHandler(ch)
+    logger.addHandler(fh)
+    return logger
+
+
+def build_model(mcfg: dict, pretrained_override: bool | None = None) -> PrismUNet:
+    pretrained = mcfg.get("pretrained", True) if pretrained_override is None else pretrained_override
+    return PrismUNet(
+        vision_type=mcfg["vision_type"],
+        bert_type=mcfg["bert_type"],
+        num_classes=mcfg["num_classes"],
+        bilinear=mcfg.get("bilinear", False),
+        pretrained=pretrained,
+        deep_supervision=mcfg.get("deep_supervision", True),
+        align_dim=mcfg.get("align_dim", 256),
+    )
+
+
+def build_optimizer(model: PrismUNet, tcfg: dict) -> torch.optim.Optimizer:
+    lr = float(tcfg["lr"])
+    bb_scale = float(tcfg.get("backbone_lr_scale", 0.1))
+    wd = float(tcfg.get("weight_decay", 1e-4))
+
+    backbone_params, other_params = [], []
+    for name, p in model.named_parameters():
+        if not p.requires_grad:
+            continue
+        if name.startswith("vision_encoder.backbone"):
+            backbone_params.append(p)
+        else:
+            other_params.append(p)
+
+    return torch.optim.AdamW(
+        [
+            {"params": backbone_params, "lr": lr * bb_scale},
+            {"params": other_params, "lr": lr},
+        ],
+        weight_decay=wd,
+    )
+
+
+def tokenize_batch(
+    texts: list[str],
+    tokenizer,
+    max_len: int,
+    device: torch.device,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    encoded = tokenizer(
+        list(texts),
+        padding=True,
+        truncation=True,
+        max_length=max_len,
+        return_tensors="pt",
+    )
+    return encoded["input_ids"].to(device), encoded["attention_mask"].to(device)
+
+
+@torch.no_grad()
+def evaluate(
+    model: nn.Module,
+    loader,
+    tokenizer,
+    max_token_len: int,
+    criterion: nn.Module,
+    device: torch.device,
+) -> dict[str, float]:
+    model.eval()
+    total_loss, total_dice, total_iou, count = 0.0, 0.0, 0.0, 0
+
+    for batch in loader:
+        images = batch["image"].to(device, non_blocking=True)
+        masks = batch["mask"].to(device, non_blocking=True)
+        input_ids, attn_mask = tokenize_batch(batch["text"], tokenizer, max_token_len, device)
+
+        logits = model(images, input_ids=input_ids, attention_mask=attn_mask)
+        loss = criterion(logits, masks)
+        dice, iou = compute_dice_iou(logits, masks)
+
+        bsz = images.size(0)
+        total_loss += loss.item() * bsz
+        total_dice += dice * bsz
+        total_iou += iou * bsz
+        count += bsz
+
+    return {
+        "loss": total_loss / max(1, count),
+        "dice": total_dice / max(1, count),
+        "iou": total_iou / max(1, count),
+    }
+
+
+def train_and_eval(cfg: dict, tag: str) -> None:
+    set_seed(cfg["project"].get("seed", 922))
+    dcfg, mcfg, tcfg = cfg["data"], cfg["model"], cfg["train"]
+    dataset_name = cfg["project"].get("dataset", "qata")
+    out_root = Path(tcfg.get("output_dir", "output"))
+    ckpt_dir = out_root / "checkpoints"
+    ckpt_dir.mkdir(parents=True, exist_ok=True)
+    best_ckpt = ckpt_dir / f"{dataset_name}_{tag}_best.pth"
+
+    logger = setup_logger(out_root / "logs" / f"{dataset_name}_{tag}.log")
+    logger.info(f"Prism Training | dataset={dataset_name} | tag={tag} | {datetime.now():%Y-%m-%d %H:%M:%S}")
+
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    use_amp = bool(tcfg.get("amp", True)) and device.type == "cuda"
+    max_token_len = int(dcfg.get("max_token_len", 32))
+    imagenet_norm = bool(dcfg.get("imagenet_norm", True))
+
+    tokenizer = AutoTokenizer.from_pretrained(mcfg["bert_type"])
+
+    train_loader = get_dataloader(
+        dcfg["train_dir"],
+        batch_size=tcfg["batch_size"],
+        image_size=dcfg["image_size"],
+        augment=True,
+        shuffle=True,
+        num_workers=dcfg["num_workers"],
+        imagenet_norm=imagenet_norm,
+    )
+    val_loader = get_dataloader(
+        dcfg["val_dir"],
+        batch_size=tcfg["batch_size"],
+        image_size=dcfg["image_size"],
+        augment=False,
+        shuffle=False,
+        num_workers=dcfg["num_workers"],
+        imagenet_norm=imagenet_norm,
+    )
+
+    model = build_model(mcfg).to(device)
+    criterion = PrismLoss(
+        bce_weight=tcfg["bce_weight"],
+        ds_weights=tcfg.get("ds_weights", [1.0, 0.4, 0.2, 0.1]),
+        align_weight=tcfg.get("align_weight", 0.1),
+    )
+    optimizer = build_optimizer(model, tcfg)
+    scheduler = CosineAnnealingLR(optimizer, T_max=tcfg["epochs"], eta_min=1e-6)
+    scaler = torch.amp.GradScaler("cuda", enabled=use_amp)
+
+    trainable_m = sum(p.numel() for p in model.parameters() if p.requires_grad) / 1e6
+    frozen_m = sum(p.numel() for p in model.parameters() if not p.requires_grad) / 1e6
+    logger.info(
+        f"Device: {device} | AMP: {use_amp} | Trainable: {trainable_m:.2f}M | Frozen: {frozen_m:.2f}M"
+    )
+    logger.info(f"Train samples: {len(train_loader.dataset)} | Val samples: {len(val_loader.dataset)}")
+
+    best_dice = 0.0
+    no_improve = 0
+    patience = int(tcfg.get("patience", 25))
+    grad_clip = float(tcfg.get("grad_clip", 1.0))
+
+    for epoch in range(1, tcfg["epochs"] + 1):
+        model.train()
+        tr_loss, tr_dice, tr_count = 0.0, 0.0, 0
+
+        for batch in train_loader:
+            images = batch["image"].to(device, non_blocking=True)
+            masks = batch["mask"].to(device, non_blocking=True)
+            input_ids, attn_mask = tokenize_batch(batch["text"], tokenizer, max_token_len, device)
+
+            optimizer.zero_grad(set_to_none=True)
+            with torch.amp.autocast("cuda", enabled=use_amp):
+                outputs = model(images, input_ids=input_ids, attention_mask=attn_mask)
+                loss = criterion(outputs, masks)
+
+            scaler.scale(loss).backward()
+            if grad_clip > 0:
+                scaler.unscale_(optimizer)
+                nn.utils.clip_grad_norm_(model.parameters(), grad_clip)
+            scaler.step(optimizer)
+            scaler.update()
+
+            logits = outputs["logits"] if isinstance(outputs, dict) else outputs
+            dice, _ = compute_dice_iou(logits.detach(), masks)
+            bsz = images.size(0)
+            tr_loss += loss.item() * bsz
+            tr_dice += dice * bsz
+            tr_count += bsz
+
+        scheduler.step()
+        val_metrics = evaluate(model, val_loader, tokenizer, max_token_len, criterion, device)
+
+        logger.info(
+            f"Epoch {epoch:03d}/{tcfg['epochs']} | "
+            f"tr_loss={tr_loss / max(1, tr_count):.4f} tr_dice={tr_dice / max(1, tr_count):.4f} | "
+            f"val_loss={val_metrics['loss']:.4f} val_dice={val_metrics['dice']:.4f} val_iou={val_metrics['iou']:.4f}"
+        )
+
+        if val_metrics["dice"] > best_dice:
+            best_dice = val_metrics["dice"]
+            no_improve = 0
+            torch.save(
+                {"epoch": epoch, "model": model.state_dict(), "val_dice": best_dice, "config": cfg},
+                best_ckpt,
+            )
+            logger.info(f"  -> Saved new best checkpoint: {best_ckpt} (val_dice={best_dice:.4f})")
+        else:
+            no_improve += 1
+            if no_improve >= patience:
+                logger.info(f"Early stopping at epoch {epoch} (no improvement for {patience} epochs).")
+                break
+
+    # Final evaluation on test set using best checkpoint
+    if Path(dcfg["test_dir"]).exists() and best_ckpt.exists():
+        ckpt = torch.load(best_ckpt, map_location=device, weights_only=False)
+        model.load_state_dict(ckpt["model"])
+        test_loader = get_dataloader(
+            dcfg["test_dir"],
+            batch_size=tcfg["batch_size"],
+            image_size=dcfg["image_size"],
+            augment=False,
+            shuffle=False,
+            num_workers=dcfg["num_workers"],
+            imagenet_norm=imagenet_norm,
+        )
+        test_metrics = evaluate(model, test_loader, tokenizer, max_token_len, criterion, device)
+        logger.info(
+            f"[TEST] best_epoch={ckpt['epoch']} | "
+            f"test_dice={test_metrics['dice']:.4f} | test_iou={test_metrics['iou']:.4f}"
+        )
+
+
+def eval_only(cfg: dict, ckpt_path: str) -> None:
+    dcfg, mcfg, tcfg = cfg["data"], cfg["model"], cfg["train"]
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    tokenizer = AutoTokenizer.from_pretrained(mcfg["bert_type"])
+    model = build_model(mcfg, pretrained_override=False).to(device)
+    ckpt = torch.load(ckpt_path, map_location=device, weights_only=False)
+    model.load_state_dict(ckpt["model"] if "model" in ckpt else ckpt)
+
+    criterion = PrismLoss(
+        bce_weight=tcfg["bce_weight"],
+        ds_weights=tcfg.get("ds_weights", [1.0, 0.4, 0.2, 0.1]),
+        align_weight=0.0,
+    )
+    test_loader = get_dataloader(
+        dcfg["test_dir"],
+        batch_size=tcfg["batch_size"],
+        image_size=dcfg["image_size"],
+        augment=False,
+        shuffle=False,
+        num_workers=dcfg["num_workers"],
+        imagenet_norm=bool(dcfg.get("imagenet_norm", True)),
+    )
+    metrics = evaluate(model, test_loader, tokenizer, int(dcfg.get("max_token_len", 32)), criterion, device)
+    print(f"[EVAL] ckpt={ckpt_path} | dice={metrics['dice']:.4f} | iou={metrics['iou']:.4f}")
+
+
+def dry_run(cfg: dict) -> None:
+    """Offline end-to-end check: synthetic QaTa dataset + DataLoader + PrismUNet + PrismLoss."""
+    mcfg, tcfg, dcfg = cfg["model"], cfg["train"], cfg["data"]
+    img_size = int(dcfg["image_size"])
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp_path = Path(tmp)
+        (tmp_path / "images").mkdir()
+        (tmp_path / "masks").mkdir()
+        texts = {}
+        for i in range(4):
+            img = np.random.randint(0, 255, (img_size, img_size, 3), dtype=np.uint8)
+            msk = np.random.randint(0, 2, (img_size, img_size), dtype=np.uint8) * 255
+            cv2.imwrite(str(tmp_path / "images" / f"sample_{i}.png"), img)
+            cv2.imwrite(str(tmp_path / "masks" / f"mask_sample_{i}.png"), msk)
+            texts[f"sample_{i}.png"] = "Bilateral lower lobe pulmonary infection on left lung"
+        (tmp_path / "texts.json").write_text(json.dumps(texts), encoding="utf-8")
+
+        loader = get_dataloader(str(tmp_path), batch_size=2, image_size=img_size, augment=True, shuffle=True, num_workers=0)
+        batch = next(iter(loader))
+
+    model = build_model(mcfg, pretrained_override=False).to(device)
+    criterion = PrismLoss(
+        bce_weight=tcfg["bce_weight"],
+        ds_weights=tcfg.get("ds_weights", [1.0, 0.4, 0.2, 0.1]),
+        align_weight=tcfg.get("align_weight", 0.1),
+    )
+    optimizer = build_optimizer(model, tcfg)
+
+    x = batch["image"].to(device)
+    y = batch["mask"].to(device)
+    input_ids = torch.randint(0, 1000, (x.size(0), 16), device=device)
+    attention_mask = torch.ones((x.size(0), 16), dtype=torch.long, device=device)
+    attention_mask[1, 10:] = 0
+
+    model.train()
+    optimizer.zero_grad()
+    out = model(x, input_ids=input_ids, attention_mask=attention_mask)
+    loss = criterion(out, y)
+    loss.backward()
+    optimizer.step()
+
+    model.eval()
+    with torch.no_grad():
+        eval_logits = model(x, input_ids=input_ids, attention_mask=attention_mask)
+    dice, iou = compute_dice_iou(eval_logits, y)
+    print(f"[Dry-Run OK] dataset_batch={tuple(x.shape)} | texts={len(batch['text'])} | logits={tuple(eval_logits.shape)}")
+    print(f"loss={loss.item():.4f} | aux={len(out['aux'])} | align={out['align'] is not None} | dummy dice={dice:.4f}, iou={iou:.4f}")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Prism Dual-Domain Text-Guided Segmentation")
+    parser.add_argument("--config", type=str, default="configs/qata.yaml")
+    parser.add_argument("--tag", type=str, default="baseline", help="Experiment tag for logs & checkpoints")
+    parser.add_argument("--eval-only", action="store_true", help="Evaluate checkpoint on test_dir")
+    parser.add_argument("--ckpt", type=str, default="", help="Checkpoint path for --eval-only")
+    parser.add_argument("--dry-run", action="store_true", help="Run offline end-to-end synthetic check")
+    args = parser.parse_args()
+
+    cfg = load_config(args.config)
+    if args.dry_run:
+        dry_run(cfg)
+    elif args.eval_only:
+        if not args.ckpt:
+            raise ValueError("--ckpt is required with --eval-only")
+        eval_only(cfg, args.ckpt)
+    else:
+        train_and_eval(cfg, tag=args.tag)
+
+
+if __name__ == "__main__":
+    main()

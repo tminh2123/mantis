@@ -1,0 +1,1456 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>C2Seg Paper-Style Interactive Architecture</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --panel: #ffffff;
+      --panel-2: #f3f4f6;
+      --border: #cbd5e1;
+      --text: #111827;
+      --muted: #1f2937;
+      --accent: #1d6144;
+      --accent-soft: rgba(46, 125, 91, 0.12);
+      --highlight: #f59e0b;
+      --code-bg: #111827;
+      --code-text: #e2e8f0;
+    }
+    body.dark {
+      --bg: #0b0f17;
+      --panel: #131926;
+      --panel-2: #1c2436;
+      --border: #2b364d;
+      --text: #e2e8f0;
+      --muted: #cbd5e1;
+      --accent: #2dd4bf;
+      --accent-soft: rgba(45, 212, 191, 0.14);
+      --highlight: #fbbf24;
+      --code-bg: #090d14;
+      --code-text: #cbd5e1;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 9px 16px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .title-wrap h1 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+    }
+    .tabs {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--panel-2);
+      padding: 4px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+    .tab-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      padding: 5px 11px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      background: var(--accent);
+      color: #052623;
+    }
+    .toolbar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    button {
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      cursor: pointer;
+      transition: 0.15s ease;
+    }
+    button:hover { border-color: var(--accent); }
+    button.primary {
+      background: var(--accent);
+      color: #052623;
+      border-color: var(--accent);
+    }
+    .main {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1fr 340px;
+      min-height: 0;
+    }
+    @media (max-width: 980px) {
+      .main {
+        grid-template-columns: 1fr;
+        grid-template-rows: 58vh 1fr;
+      }
+      .inspector { border-left: none !important; border-top: 1px solid var(--border); }
+    }
+    .canvas-wrap {
+      position: relative;
+      overflow: hidden;
+      background: var(--bg);
+      cursor: grab;
+      user-select: none;
+    }
+    .canvas-wrap:active { cursor: grabbing; }
+    .canvas-hint {
+      position: absolute;
+      bottom: 12px;
+      left: 12px;
+      font-size: 11.5px;
+      color: var(--muted);
+      background: var(--panel);
+      border: 1px solid var(--border);
+      padding: 5px 10px;
+      border-radius: 6px;
+      pointer-events: none;
+      opacity: 0.92;
+    }
+    .step-pill {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      padding: 6px 10px;
+      border-radius: 8px;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.08);
+      z-index: 2;
+    }
+    .step-label {
+      font-size: 12px;
+      font-weight: 600;
+      min-width: 96px;
+      text-align: center;
+    }
+    svg.diagram-svg {
+      width: 100%;
+      height: 100%;
+      display: none;
+    }
+    svg.diagram-svg.active { display: block; }
+    .node-group {
+      cursor: pointer;
+      transition: opacity 0.2s ease, filter 0.2s ease;
+    }
+    .node-group:hover .node-box {
+      stroke-width: 2.5 !important;
+      filter: drop-shadow(0 3px 8px rgba(13, 148, 136, 0.25));
+    }
+    .node-group.active .node-box {
+      stroke: var(--highlight) !important;
+      stroke-width: 2.8 !important;
+      filter: drop-shadow(0 0 10px rgba(245, 158, 11, 0.45));
+    }
+    .node-group.dimmed { opacity: 0.28; }
+    .inspector {
+      background: var(--panel);
+      border-left: 1px solid var(--border);
+      padding: 16px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .ins-header h2 {
+      margin: 0 0 4px 0;
+      font-size: 16px;
+    }
+    .ins-tag {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--accent);
+    }
+    .card {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+    .card-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    .card p {
+      margin: 0;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    .mono-block {
+      font-family: "SF Mono", Menlo, monospace;
+      font-size: 12px;
+      line-height: 1.55;
+      background: var(--code-bg);
+      color: var(--code-text);
+      padding: 9px 10px;
+      border-radius: 6px;
+      white-space: pre-wrap;
+      margin: 0;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="title-wrap">
+      <h1>C2Seg Architecture</h1>
+      <div class="tabs">
+        <button class="tab-btn active" id="tab-overview" onclick="switchView('overview')">1. Overall Pipeline</button>
+        <button class="tab-btn" id="tab-bcam" onclick="switchView('bcam')">2. BCAM (Cross-Attn)</button>
+        <button class="tab-btn" id="tab-kgate" onclick="switchView('kgate')">3. K-Gate &amp; KAN</button>
+        <button class="tab-btn" id="tab-upblock" onclick="switchView('upblock')">4. Decoder UpBlock</button>
+        <button class="tab-btn" id="tab-pixlevel" onclick="switchView('pixlevel')">5. PixLevel Attention</button>
+      </div>
+    </div>
+    <div class="toolbar">
+      <button onclick="zoomBy(1.18)">Zoom +</button>
+      <button onclick="zoomBy(0.85)">Zoom −</button>
+      <button onclick="resetView()">Reset View</button>
+      <button onclick="clearWalkthrough()">Show All</button>
+      <button onclick="toggleTheme()">Light / Dark</button>
+      <button class="primary" onclick="exportSvg()">Export SVG</button>
+      <button class="primary" onclick="exportDrawio()">Export Draw.io</button>
+    </div>
+  </header>
+
+  <div class="main">
+    <div class="canvas-wrap" id="canvasWrap">
+      <div class="step-pill">
+        <button onclick="prevStep()">◀ Prev</button>
+        <span class="step-label" id="stepLabel">All Blocks</span>
+        <button class="primary" onclick="nextStep()">Next ▶</button>
+      </div>
+
+      <!-- ==================== VIEW 1: OVERALL PIPELINE ==================== -->
+      <svg id="svg-overview" class="diagram-svg active" viewBox="0 0 1520 760" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="o-arr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#4b5563"/>
+          </marker>
+          <marker id="o-b" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#24558a"/>
+          </marker>
+          <marker id="o-p" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#523382"/>
+          </marker>
+          <marker id="o-t" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#1d6144"/>
+          </marker>
+          <marker id="o-a" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#966316"/>
+          </marker>
+        </defs>
+        <g class="viewport">
+          <rect x="24" y="48" width="1472" height="430" rx="12" fill="rgba(148,163,184,0.05)" stroke="#cbd5e1" stroke-width="1.2"/>
+          <text x="42" y="70" font-size="11.5" font-weight="700" letter-spacing="0.06em" fill="#4b5563">C2SEG OVERALL ARCHITECTURE (C = 64, Shape: B×C×H×W / B×N_t×512)</text>
+
+          <!-- Orthogonal Arrows -->
+          <!-- Image to Down0 -->
+          <path d="M 158 190 L 178 190 L 178 100 L 198 100" fill="none" stroke="#24558a" stroke-width="1.7" marker-end="url(#o-b)"/>
+          <!-- Encoder vertical chain -->
+          <path d="M 272 124 L 272 140" fill="none" stroke="#24558a" stroke-width="1.7" marker-end="url(#o-b)"/>
+          <path d="M 272 188 L 272 204" fill="none" stroke="#24558a" stroke-width="1.7" marker-end="url(#o-b)"/>
+          <path d="M 272 252 L 272 268" fill="none" stroke="#24558a" stroke-width="1.7" marker-end="url(#o-b)"/>
+          <path d="M 272 316 L 272 332" fill="none" stroke="#24558a" stroke-width="1.7" marker-end="url(#o-b)"/>
+
+          <!-- Bottleneck Down4 -> BCAM4 -->
+          <path d="M 346 356 L 388 356" fill="none" stroke="#24558a" stroke-width="1.8" marker-end="url(#o-b)"/>
+
+          <!-- Skip connections from Down0..Down3 to Up0..Up3 -->
+          <path d="M 346 100 L 1326 100 L 1326 312" fill="none" stroke="#24558a" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#o-b)"/>
+          <path d="M 346 164 L 1074 164 L 1074 312" fill="none" stroke="#24558a" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#o-b)"/>
+          <path d="M 346 228 L 822 228 L 822 312" fill="none" stroke="#24558a" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#o-b)"/>
+          <path d="M 346 292 L 570 292 L 570 312" fill="none" stroke="#24558a" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#o-b)"/>
+
+          <!-- Decoder horizontal chain -->
+          <path d="M 494 352 L 516 352" fill="none" stroke="#1d6144" stroke-width="1.8" marker-end="url(#o-t)"/>
+          <path d="M 620 352 L 642 352" fill="none" stroke="#24558a" stroke-width="1.8" marker-end="url(#o-b)"/>
+          <path d="M 746 352 L 768 352" fill="none" stroke="#1d6144" stroke-width="1.8" marker-end="url(#o-t)"/>
+          <path d="M 872 352 L 894 352" fill="none" stroke="#24558a" stroke-width="1.8" marker-end="url(#o-b)"/>
+          <path d="M 998 352 L 1020 352" fill="none" stroke="#1d6144" stroke-width="1.8" marker-end="url(#o-t)"/>
+          <path d="M 1124 352 L 1146 352" fill="none" stroke="#24558a" stroke-width="1.8" marker-end="url(#o-b)"/>
+          <path d="M 1250 352 L 1272 352" fill="none" stroke="#1d6144" stroke-width="1.8" marker-end="url(#o-t)"/>
+          <path d="M 1376 352 L 1396 352" fill="none" stroke="#4b5563" stroke-width="1.8" marker-end="url(#o-arr)"/>
+
+          <!-- Text Prompt -> CLIP -> BCAM4..1 bus -->
+          <path d="M 158 430 L 198 430" fill="none" stroke="#523382" stroke-width="1.7" marker-end="url(#o-p)"/>
+          <path d="M 346 430 L 1198 430 L 1198 392" fill="none" stroke="#523382" stroke-width="1.5" marker-end="url(#o-p)"/>
+          <path d="M 442 430 L 442 392" fill="none" stroke="#523382" stroke-width="1.5" marker-end="url(#o-p)"/>
+          <path d="M 694 430 L 694 392" fill="none" stroke="#523382" stroke-width="1.5" marker-end="url(#o-p)"/>
+          <path d="M 946 430 L 946 392" fill="none" stroke="#523382" stroke-width="1.5" marker-end="url(#o-p)"/>
+          <text x="568" y="446" text-anchor="middle" font-size="11" fill="#523382">Masked Text Tokens: B×N_t×512</text>
+
+          <!-- DeepSup / CaCL note arrows -->
+          <path d="M 1198 314 L 1198 256 L 1396 256" fill="none" stroke="#966316" stroke-width="1.3" stroke-dasharray="4 3" marker-end="url(#o-a)"/>
+
+          <!-- Nodes -->
+          <g class="node-group" data-id="img" onclick="selectNode('img')">
+            <rect class="node-box" x="42" y="156" width="116" height="68" rx="8" fill="#f3f4f6" stroke="#4b5563" stroke-width="1.6"/>
+            <text x="100" y="185" text-anchor="middle" font-size="13" font-weight="700" fill="#111827">Input Image</text>
+            <text x="100" y="205" text-anchor="middle" font-size="11" font-family="monospace" fill="#1f2937">B×3×224×224</text>
+          </g>
+
+          <g class="node-group" data-id="txt_in" onclick="selectNode('txt_in')">
+            <rect class="node-box" x="42" y="398" width="116" height="62" rx="8" fill="#f3f4f6" stroke="#4b5563" stroke-width="1.6"/>
+            <text x="100" y="424" text-anchor="middle" font-size="13" font-weight="700" fill="#111827">Text Prompt</text>
+            <text x="100" y="443" text-anchor="middle" font-size="11" font-family="monospace" fill="#1f2937">B×N_t Tokens</text>
+          </g>
+
+          <g class="node-group" data-id="down0" onclick="selectNode('down0')">
+            <rect class="node-box" x="200" y="76" width="146" height="48" rx="7" fill="#e1ecf7" stroke="#24558a" stroke-width="1.5"/>
+            <text x="273" y="96" text-anchor="middle" font-size="12" font-weight="700" fill="#0d223b">Down 0 (Conv 3×3 ×2)</text>
+            <text x="273" y="113" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#163252">B×C×224×224</text>
+          </g>
+
+          <g class="node-group" data-id="down1" onclick="selectNode('down1')">
+            <rect class="node-box" x="200" y="140" width="146" height="48" rx="7" fill="#e1ecf7" stroke="#24558a" stroke-width="1.5"/>
+            <text x="273" y="160" text-anchor="middle" font-size="12" font-weight="700" fill="#0d223b">Pool 2× + Down 1</text>
+            <text x="273" y="177" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#163252">B×2C×112×112</text>
+          </g>
+
+          <g class="node-group" data-id="down2" onclick="selectNode('down2')">
+            <rect class="node-box" x="200" y="204" width="146" height="48" rx="7" fill="#e1ecf7" stroke="#24558a" stroke-width="1.5"/>
+            <text x="273" y="224" text-anchor="middle" font-size="12" font-weight="700" fill="#0d223b">Pool 2× + Down 2</text>
+            <text x="273" y="241" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#163252">B×4C×56×56</text>
+          </g>
+
+          <g class="node-group" data-id="down3" onclick="selectNode('down3')">
+            <rect class="node-box" x="200" y="268" width="146" height="48" rx="7" fill="#e1ecf7" stroke="#24558a" stroke-width="1.5"/>
+            <text x="273" y="288" text-anchor="middle" font-size="12" font-weight="700" fill="#0d223b">Pool 2× + Down 3</text>
+            <text x="273" y="305" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#163252">B×8C×28×28</text>
+          </g>
+
+          <g class="node-group" data-id="down4" onclick="selectNode('down4')">
+            <rect class="node-box" x="200" y="332" width="146" height="52" rx="7" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/>
+            <text x="273" y="353" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0d223b">Pool + Down 4 + Mask</text>
+            <text x="273" y="371" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#163252">B×8C×14×14</text>
+          </g>
+
+          <g class="node-group" data-id="clip_enc" onclick="selectNode('clip_enc')">
+            <rect class="node-box" x="200" y="398" width="146" height="62" rx="8" fill="#ede4f7" stroke="#523382" stroke-width="1.8"/>
+            <text x="273" y="420" text-anchor="middle" font-size="12" font-weight="700" fill="#241042">CLIP Text (Frozen)</text>
+            <text x="273" y="436" text-anchor="middle" font-size="10.5" fill="#351c59">+ Token Masking</text>
+            <text x="273" y="452" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#241042">B×N_t×512</text>
+          </g>
+
+          <!-- Bottleneck & Decoder Stages -->
+          <g class="node-group" data-id="bcam4" onclick="selectNode('bcam4')" ondblclick="switchView('bcam')">
+            <rect class="node-box" x="390" y="314" width="104" height="76" rx="8" fill="#dff0e8" stroke="#1d6144" stroke-width="1.8"/>
+            <text x="442" y="340" text-anchor="middle" font-size="12.5" font-weight="700" fill="#092b1c">BCAM 4</text>
+            <text x="442" y="357" text-anchor="middle" font-size="10.5" fill="#12402b">Cross-Attn+KGate</text>
+            <text x="442" y="375" text-anchor="middle" font-size="10" font-family="monospace" fill="#12402b">B×8C×14×14</text>
+          </g>
+
+          <g class="node-group" data-id="up3" onclick="selectNode('up3')" ondblclick="switchView('upblock')">
+            <rect class="node-box" x="518" y="314" width="104" height="76" rx="8" fill="#e1ecf7" stroke="#24558a" stroke-width="1.7"/>
+            <text x="570" y="340" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0d223b">UpBlock 3</text>
+            <text x="570" y="357" text-anchor="middle" font-size="10.5" fill="#163252">PixAttn + Deconv</text>
+            <text x="570" y="375" text-anchor="middle" font-size="10" font-family="monospace" fill="#163252">B×4C×28×28</text>
+          </g>
+
+          <g class="node-group" data-id="bcam3" onclick="selectNode('bcam3')" ondblclick="switchView('bcam')">
+            <rect class="node-box" x="644" y="314" width="104" height="76" rx="8" fill="#dff0e8" stroke="#1d6144" stroke-width="1.8"/>
+            <text x="696" y="340" text-anchor="middle" font-size="12.5" font-weight="700" fill="#092b1c">BCAM 3</text>
+            <text x="696" y="357" text-anchor="middle" font-size="10.5" fill="#12402b">Cross-Attn+KGate</text>
+            <text x="696" y="375" text-anchor="middle" font-size="10" font-family="monospace" fill="#12402b">B×4C×28×28</text>
+          </g>
+
+          <g class="node-group" data-id="up2" onclick="selectNode('up2')" ondblclick="switchView('upblock')">
+            <rect class="node-box" x="770" y="314" width="104" height="76" rx="8" fill="#e1ecf7" stroke="#24558a" stroke-width="1.7"/>
+            <text x="822" y="340" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0d223b">UpBlock 2</text>
+            <text x="822" y="357" text-anchor="middle" font-size="10.5" fill="#163252">PixAttn + Deconv</text>
+            <text x="822" y="375" text-anchor="middle" font-size="10" font-family="monospace" fill="#163252">B×2C×56×56</text>
+          </g>
+
+          <g class="node-group" data-id="bcam2" onclick="selectNode('bcam2')" ondblclick="switchView('bcam')">
+            <rect class="node-box" x="896" y="314" width="104" height="76" rx="8" fill="#dff0e8" stroke="#1d6144" stroke-width="1.8"/>
+            <text x="948" y="340" text-anchor="middle" font-size="12.5" font-weight="700" fill="#092b1c">BCAM 2</text>
+            <text x="948" y="357" text-anchor="middle" font-size="10.5" fill="#12402b">Cross-Attn+KGate</text>
+            <text x="948" y="375" text-anchor="middle" font-size="10" font-family="monospace" fill="#12402b">B×2C×56×56</text>
+          </g>
+
+          <g class="node-group" data-id="up1" onclick="selectNode('up1')" ondblclick="switchView('upblock')">
+            <rect class="node-box" x="1022" y="314" width="104" height="76" rx="8" fill="#e1ecf7" stroke="#24558a" stroke-width="1.7"/>
+            <text x="1074" y="340" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0d223b">UpBlock 1</text>
+            <text x="1074" y="357" text-anchor="middle" font-size="10.5" fill="#163252">PixAttn + Deconv</text>
+            <text x="1074" y="375" text-anchor="middle" font-size="10" font-family="monospace" fill="#163252">B×C×112×112</text>
+          </g>
+
+          <g class="node-group" data-id="bcam1" onclick="selectNode('bcam1')" ondblclick="switchView('bcam')">
+            <rect class="node-box" x="1148" y="314" width="104" height="76" rx="8" fill="#dff0e8" stroke="#1d6144" stroke-width="1.8"/>
+            <text x="1200" y="340" text-anchor="middle" font-size="12.5" font-weight="700" fill="#092b1c">BCAM 1</text>
+            <text x="1200" y="357" text-anchor="middle" font-size="10.5" fill="#12402b">Cross-Attn+KGate</text>
+            <text x="1200" y="375" text-anchor="middle" font-size="10" font-family="monospace" fill="#12402b">B×C×112×112</text>
+          </g>
+
+          <g class="node-group" data-id="up0" onclick="selectNode('up0')" ondblclick="switchView('upblock')">
+            <rect class="node-box" x="1274" y="314" width="104" height="76" rx="8" fill="#e1ecf7" stroke="#24558a" stroke-width="1.7"/>
+            <text x="1326" y="340" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0d223b">UpBlock 0</text>
+            <text x="1326" y="357" text-anchor="middle" font-size="10.5" fill="#163252">PixAttn + Deconv</text>
+            <text x="1326" y="375" text-anchor="middle" font-size="10" font-family="monospace" fill="#163252">B×C×224×224</text>
+          </g>
+
+          <g class="node-group" data-id="out_head" onclick="selectNode('out_head')">
+            <rect class="node-box" x="1398" y="318" width="88" height="68" rx="8" fill="#0f172a" stroke="#1e293b" stroke-width="1.6"/>
+            <text x="1442" y="342" text-anchor="middle" font-size="11.5" font-weight="700" fill="#ffffff">Seg Head</text>
+            <text x="1442" y="358" text-anchor="middle" font-size="10" fill="#cbd5e1">Conv1×1+σ</text>
+            <text x="1442" y="374" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#cbd5e1">B×K×224×224</text>
+          </g>
+
+          <g class="node-group" data-id="deepsup" onclick="selectNode('deepsup')">
+            <rect class="node-box" x="1398" y="226" width="88" height="60" rx="8" fill="#f9eed2" stroke="#966316" stroke-width="1.5"/>
+            <text x="1442" y="248" text-anchor="middle" font-size="11" font-weight="700" fill="#3b2403">DeepSup</text>
+            <text x="1442" y="263" text-anchor="middle" font-size="9.5" fill="#543606">4 Scale Heads</text>
+            <text x="1442" y="278" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#543606">BCAM 1..4</text>
+          </g>
+
+          <!-- Section 2: Composite Blocks Directory -->
+          <rect x="24" y="498" width="1472" height="226" rx="12" fill="rgba(46,125,91,0.04)" stroke="#1d6144" stroke-width="1.5"/>
+          <text x="42" y="524" font-size="11.5" font-weight="700" letter-spacing="0.06em" fill="#12402b">COMPOSITE MODULES (Double-click vào từng khối hoặc chọn Tab 2–5 để xem chi tiết từng phép toán)</text>
+
+          <g class="node-group" data-id="comp_bcam" onclick="selectNode('comp_bcam')" ondblclick="switchView('bcam')">
+            <rect class="node-box" x="48" y="546" width="320" height="146" rx="8" fill="#dff0e8" stroke="#1d6144" stroke-width="1.7"/>
+            <text x="208" y="576" text-anchor="middle" font-size="13.5" font-weight="700" fill="#092b1c">2. BCAM (Bidirectional Cross-Attn)</text>
+            <text x="208" y="600" text-anchor="middle" font-size="11.5" fill="#12402b">2D Sin PosEnc + Conv1d K/V + 8-Head Attn</text>
+            <text x="208" y="620" text-anchor="middle" font-size="11.5" fill="#12402b">V→L &amp; L→V + K-Gate + Residual Project</text>
+            <text x="208" y="644" text-anchor="middle" font-size="11" font-family="monospace" fill="#12402b">B×C×H×W, B×N_t×512 → B×C×H×W</text>
+            <text x="208" y="674" text-anchor="middle" font-size="11" font-weight="700" fill="#1d6144">[Double-click hoặc chọn Tab 2]</text>
+          </g>
+
+          <g class="node-group" data-id="comp_kgate" onclick="selectNode('comp_kgate')" ondblclick="switchView('kgate')">
+            <rect class="node-box" x="404" y="546" width="320" height="146" rx="8" fill="#f9eed2" stroke="#966316" stroke-width="1.7"/>
+            <text x="564" y="576" text-anchor="middle" font-size="13.5" font-weight="700" fill="#3b2403">3. K-Gate &amp; KAN Linear</text>
+            <text x="564" y="600" text-anchor="middle" font-size="11.5" fill="#543606">Dual KAN Gate: KAN → ReLU → KAN → Tanh</text>
+            <text x="564" y="620" text-anchor="middle" font-size="11.5" fill="#543606">Base Linear + B-Spline Basis + Concat Conv1d</text>
+            <text x="564" y="644" text-anchor="middle" font-size="11" font-family="monospace" fill="#543606">2 × (B×HW×C) → B×C×HW</text>
+            <text x="564" y="674" text-anchor="middle" font-size="11" font-weight="700" fill="#966316">[Double-click hoặc chọn Tab 3]</text>
+          </g>
+
+          <g class="node-group" data-id="comp_upblock" onclick="selectNode('comp_upblock')" ondblclick="switchView('upblock')">
+            <rect class="node-box" x="760" y="546" width="320" height="146" rx="8" fill="#e1ecf7" stroke="#24558a" stroke-width="1.7"/>
+            <text x="920" y="576" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0d223b">4. Decoder UpBlock</text>
+            <text x="920" y="600" text-anchor="middle" font-size="11.5" fill="#163252">PixLevel Skip Attn + ConvTranspose 2×2</text>
+            <text x="920" y="620" text-anchor="middle" font-size="11.5" fill="#163252">Concat + Stacked Conv 3×3 + BN + ReLU</text>
+            <text x="920" y="644" text-anchor="middle" font-size="11" font-family="monospace" fill="#163252">B×C_up×H×W → B×C_out×2H×2W</text>
+            <text x="920" y="674" text-anchor="middle" font-size="11" font-weight="700" fill="#24558a">[Double-click hoặc chọn Tab 4]</text>
+          </g>
+
+          <g class="node-group" data-id="comp_pix" onclick="selectNode('comp_pix')" ondblclick="switchView('pixlevel')">
+            <rect class="node-box" x="1116" y="546" width="320" height="146" rx="8" fill="#f9eed2" stroke="#966316" stroke-width="1.7"/>
+            <text x="1276" y="576" text-anchor="middle" font-size="13.5" font-weight="700" fill="#3b2403">5. PixLevel Skip Attention</text>
+            <text x="1276" y="600" text-anchor="middle" font-size="11.5" fill="#543606">Dual Conv 1×1 + Channel Mean &amp; Max Pool</text>
+            <text x="1276" y="620" text-anchor="middle" font-size="11.5" fill="#543606">3-Map Concat + Bottleneck MLP + Spatial ⊗</text>
+            <text x="1276" y="644" text-anchor="middle" font-size="11" font-family="monospace" fill="#543606">B×C×H×W → B×C×H×W</text>
+            <text x="1276" y="674" text-anchor="middle" font-size="11" font-weight="700" fill="#966316">[Double-click hoặc chọn Tab 5]</text>
+          </g>
+        </g>
+      </svg>
+
+      <!-- ==================== VIEW 2: BCAM (ATOMIC) ==================== -->
+      <svg id="svg-bcam" class="diagram-svg" viewBox="0 0 1480 760" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="b-arr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#4b5563"/>
+          </marker>
+          <marker id="b-b" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#24558a"/>
+          </marker>
+          <marker id="b-p" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#523382"/>
+          </marker>
+          <marker id="b-t" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#1d6144"/>
+          </marker>
+          <marker id="b-a" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#966316"/>
+          </marker>
+        </defs>
+        <g class="viewport">
+          <rect x="24" y="48" width="1432" height="684" rx="12" fill="rgba(46,125,91,0.03)" stroke="#1d6144" stroke-width="1.4"/>
+          <text x="42" y="72" font-size="12" font-weight="700" letter-spacing="0.05em" fill="#12402b">BCAM: BIDIRECTIONAL CROSS-ATTENTION MODULE — ATOMIC BLOCKS (HW = H×W, 8 Heads)</text>
+
+          <!-- Dashed Group Boxes -->
+          <rect x="572" y="136" width="388" height="390" rx="10" fill="rgba(29,97,68,0.04)" stroke="#86efac" stroke-dasharray="5 3"/>
+          <text x="586" y="154" font-size="10.5" font-weight="700" fill="#12402b">Bidirectional 8-Head Cross-Attention</text>
+
+          <!-- Top Residual Skip from Flatten -->
+          <path d="M 96 196 L 96 106 L 1164 106 L 1164 312" fill="none" stroke="#4b5563" stroke-width="1.6" stroke-dasharray="5 3" marker-end="url(#b-arr)"/>
+          <text x="630" y="98" text-anchor="middle" font-size="11" font-family="monospace" fill="#4b5563">Residual Flatten(img_feat): B×C×HW</text>
+
+          <!-- Visual Prep Path -->
+          <path d="M 148 224 L 180 224" fill="none" stroke="#24558a" stroke-width="1.6" marker-end="url(#b-b)"/>
+          <path d="M 284 224 L 308 224" fill="none" stroke="#24558a" stroke-width="1.6" marker-end="url(#b-b)"/>
+          <path d="M 386 224 L 408 224 L 408 186 L 424 186" fill="none" stroke="#24558a" stroke-width="1.6" marker-end="url(#b-b)"/>
+          <path d="M 386 224 L 408 224 L 408 264 L 424 264" fill="none" stroke="#24558a" stroke-width="1.6" marker-end="url(#b-b)"/>
+
+          <!-- Text Prep Path -->
+          <path d="M 148 486 L 180 486" fill="none" stroke="#523382" stroke-width="1.6" marker-end="url(#b-p)"/>
+          <path d="M 284 486 L 408 486 L 408 446 L 424 446" fill="none" stroke="#523382" stroke-width="1.6" marker-end="url(#b-p)"/>
+          <path d="M 284 486 L 408 486 L 408 524 L 424 524" fill="none" stroke="#523382" stroke-width="1.6" marker-end="url(#b-p)"/>
+
+          <!-- Keys to MatMul Similarity -->
+          <path d="M 544 186 L 560 186 L 560 330 L 584 330" fill="none" stroke="#24558a" stroke-width="1.6" marker-end="url(#b-b)"/>
+          <path d="M 544 446 L 560 446 L 560 354 L 584 354" fill="none" stroke="#523382" stroke-width="1.6" marker-end="url(#b-p)"/>
+
+          <!-- Similarity -> Softmax V2L & L2V -->
+          <path d="M 704 330 L 728 330 L 728 214 L 746 214" fill="none" stroke="#1d6144" stroke-width="1.6" marker-end="url(#b-t)"/>
+          <path d="M 704 354 L 728 354 L 728 454 L 746 454" fill="none" stroke="#1d6144" stroke-width="1.6" marker-end="url(#b-t)"/>
+
+          <!-- Softmax -> MatMul(L_V) and Einsum(V_V) -->
+          <path d="M 836 214 L 858 214" fill="none" stroke="#1d6144" stroke-width="1.6" marker-end="url(#b-t)"/>
+          <path d="M 836 454 L 858 454" fill="none" stroke="#1d6144" stroke-width="1.6" marker-end="url(#b-t)"/>
+
+          <!-- Values into Attention MatMuls (routed cleanly) -->
+          <path d="M 544 524 L 848 524 L 848 256 L 906 256 L 906 244" fill="none" stroke="#523382" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#b-p)"/>
+          <path d="M 544 264 L 898 264 L 898 424" fill="none" stroke="#24558a" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#b-b)"/>
+
+          <!-- F_v and F_l -> K-Gate -->
+          <path d="M 950 214 L 982 214 L 982 316 L 1000 316" fill="none" stroke="#1d6144" stroke-width="1.7" marker-end="url(#b-t)"/>
+          <path d="M 950 454 L 982 454 L 982 348 L 1000 348" fill="none" stroke="#1d6144" stroke-width="1.7" marker-end="url(#b-t)"/>
+
+          <!-- K-Gate -> Add -> Project -> Reshape -> Out -->
+          <path d="M 1118 332 L 1144 332" fill="none" stroke="#966316" stroke-width="1.7" marker-end="url(#b-a)"/>
+          <path d="M 1184 332 L 1208 332" fill="none" stroke="#1d6144" stroke-width="1.7" marker-end="url(#b-t)"/>
+          <path d="M 1328 332 L 1352 332 L 1352 408" fill="none" stroke="#24558a" stroke-width="1.7" marker-end="url(#b-b)"/>
+          <path d="M 1352 462 L 1352 498" fill="none" stroke="#4b5563" stroke-width="1.7" marker-end="url(#b-arr)"/>
+
+          <!-- Nodes -->
+          <g class="node-group" data-id="b_vis_in" onclick="selectNode('b_vis_in')">
+            <rect class="node-box" x="44" y="196" width="104" height="56" rx="7" fill="#f3f4f6" stroke="#4b5563" stroke-width="1.6"/>
+            <text x="96" y="219" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">Visual In</text>
+            <text x="96" y="237" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#1f2937">B×C×H×W</text>
+          </g>
+
+          <g class="node-group" data-id="b_pos" onclick="selectNode('b_pos')">
+            <rect class="node-box" x="182" y="198" width="102" height="52" rx="6" fill="#e1ecf7" stroke="#24558a" stroke-width="1.5"/>
+            <text x="233" y="220" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0d223b">2D Sin PosEnc</text>
+            <text x="233" y="237" text-anchor="middle" font-size="10" font-family="monospace" fill="#163252">B×C×H×W</text>
+          </g>
+
+          <g class="node-group" data-id="b_vflat" onclick="selectNode('b_vflat')">
+            <rect class="node-box" x="310" y="198" width="76" height="52" rx="6" fill="#e1ecf7" stroke="#24558a" stroke-width="1.5"/>
+            <text x="348" y="220" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0d223b">Flatten</text>
+            <text x="348" y="237" text-anchor="middle" font-size="10" font-family="monospace" fill="#163252">B×C×HW</text>
+          </g>
+
+          <g class="node-group" data-id="b_vk" onclick="selectNode('b_vk')">
+            <rect class="node-box" x="426" y="160" width="118" height="52" rx="6" fill="#e1ecf7" stroke="#24558a" stroke-width="1.5"/>
+            <text x="485" y="182" text-anchor="middle" font-size="11" font-weight="700" fill="#0d223b">Conv1d 1×1 + IN</text>
+            <text x="485" y="199" text-anchor="middle" font-size="10" font-family="monospace" fill="#163252">V_K: B×8×HW×D</text>
+          </g>
+
+          <g class="node-group" data-id="b_vv" onclick="selectNode('b_vv')">
+            <rect class="node-box" x="426" y="238" width="118" height="52" rx="6" fill="#e1ecf7" stroke="#24558a" stroke-width="1.5"/>
+            <text x="485" y="260" text-anchor="middle" font-size="11" font-weight="700" fill="#0d223b">Conv1d 1×1 + IN</text>
+            <text x="485" y="277" text-anchor="middle" font-size="10" font-family="monospace" fill="#163252">V_V: B×8×HW×D</text>
+          </g>
+
+          <g class="node-group" data-id="b_txt_in" onclick="selectNode('b_txt_in')">
+            <rect class="node-box" x="44" y="458" width="104" height="56" rx="7" fill="#f3f4f6" stroke="#4b5563" stroke-width="1.6"/>
+            <text x="96" y="481" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">Text In</text>
+            <text x="96" y="499" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#1f2937">B×N_t×512</text>
+          </g>
+
+          <g class="node-group" data-id="b_ttrans" onclick="selectNode('b_ttrans')">
+            <rect class="node-box" x="182" y="460" width="102" height="52" rx="6" fill="#ede4f7" stroke="#523382" stroke-width="1.5"/>
+            <text x="233" y="482" text-anchor="middle" font-size="11.5" font-weight="700" fill="#241042">Transpose</text>
+            <text x="233" y="499" text-anchor="middle" font-size="10" font-family="monospace" fill="#351c59">B×512×N_t</text>
+          </g>
+
+          <g class="node-group" data-id="b_lk" onclick="selectNode('b_lk')">
+            <rect class="node-box" x="426" y="420" width="118" height="52" rx="6" fill="#ede4f7" stroke="#523382" stroke-width="1.5"/>
+            <text x="485" y="442" text-anchor="middle" font-size="11" font-weight="700" fill="#241042">Conv1d 1×1 + IN</text>
+            <text x="485" y="459" text-anchor="middle" font-size="10" font-family="monospace" fill="#351c59">L_K: B×8×D×N_t</text>
+          </g>
+
+          <g class="node-group" data-id="b_lv" onclick="selectNode('b_lv')">
+            <rect class="node-box" x="426" y="498" width="118" height="52" rx="6" fill="#ede4f7" stroke="#523382" stroke-width="1.5"/>
+            <text x="485" y="520" text-anchor="middle" font-size="11" font-weight="700" fill="#241042">Conv1d 1×1 + IN</text>
+            <text x="485" y="537" text-anchor="middle" font-size="10" font-family="monospace" fill="#351c59">L_V: B×8×N_t×D</text>
+          </g>
+
+          <g class="node-group" data-id="b_sim" onclick="selectNode('b_sim')">
+            <rect class="node-box" x="586" y="312" width="118" height="60" rx="7" fill="#dff0e8" stroke="#1d6144" stroke-width="1.6"/>
+            <text x="645" y="334" text-anchor="middle" font-size="11.5" font-weight="700" fill="#092b1c">MatMul ÷ √C</text>
+            <text x="645" y="352" text-anchor="middle" font-size="10" font-family="monospace" fill="#12402b">B×8×HW×N_t</text>
+          </g>
+
+          <g class="node-group" data-id="b_soft_v2l" onclick="selectNode('b_soft_v2l')">
+            <rect class="node-box" x="748" y="186" width="88" height="56" rx="6" fill="#dff0e8" stroke="#1d6144" stroke-width="1.5"/>
+            <text x="792" y="209" text-anchor="middle" font-size="11.5" font-weight="700" fill="#092b1c">Softmax</text>
+            <text x="792" y="226" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#12402b">V→L Attn</text>
+          </g>
+
+          <g class="node-group" data-id="b_fv" onclick="selectNode('b_fv')">
+            <rect class="node-box" x="860" y="186" width="90" height="56" rx="6" fill="#dff0e8" stroke="#1d6144" stroke-width="1.6"/>
+            <text x="905" y="209" text-anchor="middle" font-size="11.5" font-weight="700" fill="#092b1c">MatMul + Flat</text>
+            <text x="905" y="226" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#12402b">F_v: B×HW×C</text>
+          </g>
+
+          <g class="node-group" data-id="b_soft_l2v" onclick="selectNode('b_soft_l2v')">
+            <rect class="node-box" x="748" y="426" width="88" height="56" rx="6" fill="#dff0e8" stroke="#1d6144" stroke-width="1.5"/>
+            <text x="792" y="449" text-anchor="middle" font-size="11.5" font-weight="700" fill="#092b1c">T + Softmax</text>
+            <text x="792" y="466" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#12402b">L→V Attn</text>
+          </g>
+
+          <g class="node-group" data-id="b_fl" onclick="selectNode('b_fl')">
+            <rect class="node-box" x="860" y="426" width="90" height="56" rx="6" fill="#dff0e8" stroke="#1d6144" stroke-width="1.6"/>
+            <text x="905" y="449" text-anchor="middle" font-size="11.5" font-weight="700" fill="#092b1c">Einsum + Flat</text>
+            <text x="905" y="466" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#12402b">F_l: B×HW×C</text>
+          </g>
+
+          <g class="node-group" data-id="b_kgate" onclick="selectNode('b_kgate')" ondblclick="switchView('kgate')">
+            <rect class="node-box" x="1002" y="294" width="116" height="76" rx="8" fill="#f9eed2" stroke="#966316" stroke-width="1.8"/>
+            <text x="1060" y="320" text-anchor="middle" font-size="12.5" font-weight="700" fill="#3b2403">K-Gate Module</text>
+            <text x="1060" y="337" text-anchor="middle" font-size="10" fill="#543606">[Double-click Tab 3]</text>
+            <text x="1060" y="355" text-anchor="middle" font-size="10" font-family="monospace" fill="#543606">B×C×HW</text>
+          </g>
+
+          <g class="node-group" data-id="b_add" onclick="selectNode('b_add')">
+            <circle class="node-box" cx="1164" cy="332" r="18" fill="#f9eed2" stroke="#966316" stroke-width="1.8"/>
+            <text x="1164" y="338" text-anchor="middle" font-size="16" font-weight="700" fill="#3b2403">+</text>
+          </g>
+
+          <g class="node-group" data-id="b_proj" onclick="selectNode('b_proj')">
+            <rect class="node-box" x="1210" y="302" width="118" height="60" rx="7" fill="#dff0e8" stroke="#1d6144" stroke-width="1.6"/>
+            <text x="1269" y="324" text-anchor="middle" font-size="11" font-weight="700" fill="#092b1c">Conv1d + IN</text>
+            <text x="1269" y="339" text-anchor="middle" font-size="10.5" fill="#12402b">GELU + Dropout</text>
+            <text x="1269" y="354" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#12402b">B×C×HW</text>
+          </g>
+
+          <g class="node-group" data-id="b_reshape" onclick="selectNode('b_reshape')">
+            <rect class="node-box" x="1296" y="410" width="112" height="52" rx="6" fill="#e1ecf7" stroke="#24558a" stroke-width="1.5"/>
+            <text x="1352" y="432" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0d223b">Reshape 2D</text>
+            <text x="1352" y="449" text-anchor="middle" font-size="10" font-family="monospace" fill="#163252">B×C×H×W</text>
+          </g>
+
+          <g class="node-group" data-id="b_out" onclick="selectNode('b_out')">
+            <rect class="node-box" x="1296" y="500" width="112" height="56" rx="8" fill="#0f172a" stroke="#1e293b" stroke-width="1.6"/>
+            <text x="1352" y="523" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">BCAM Out</text>
+            <text x="1352" y="541" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#cbd5e1">B×C×H×W</text>
+          </g>
+        </g>
+      </svg>
+
+      <!-- ==================== VIEW 3: K-GATE & KAN (ATOMIC) ==================== -->
+      <svg id="svg-kgate" class="diagram-svg" viewBox="0 0 1460 760" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="k-arr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#4b5563"/>
+          </marker>
+          <marker id="k-b" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#24558a"/>
+          </marker>
+          <marker id="k-p" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#523382"/>
+          </marker>
+          <marker id="k-t" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#1d6144"/>
+          </marker>
+          <marker id="k-a" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#966316"/>
+          </marker>
+        </defs>
+        <g class="viewport">
+          <!-- Top: K-Gate Module -->
+          <rect x="24" y="48" width="1412" height="390" rx="12" fill="rgba(176,125,43,0.04)" stroke="#966316" stroke-width="1.4"/>
+          <text x="42" y="72" font-size="12" font-weight="700" letter-spacing="0.05em" fill="#543606">K-GATE MODULE (DUAL KAN CHANNEL GATING)</text>
+
+          <!-- Dashed KC-Gate boxes -->
+          <rect x="172" y="114" width="600" height="120" rx="8" fill="rgba(82,51,130,0.03)" stroke="#c4b5fd" stroke-dasharray="4 3"/>
+          <text x="184" y="131" font-size="10.5" font-weight="700" fill="#523382">Language KC-Gate (g_l)</text>
+
+          <rect x="172" y="294" width="600" height="120" rx="8" fill="rgba(36,85,138,0.03)" stroke="#93c5fd" stroke-dasharray="4 3"/>
+          <text x="184" y="311" font-size="10.5" font-weight="700" fill="#24558a">Vision KC-Gate (g_v)</text>
+
+          <!-- Top Branch Paths (F_l) -->
+          <path d="M 98 154 L 98 96 L 742 96 L 742 162" fill="none" stroke="#523382" stroke-width="1.5" stroke-dasharray="5 3" marker-end="url(#k-p)"/>
+          <path d="M 150 182 L 184 182" fill="none" stroke="#523382" stroke-width="1.6" marker-end="url(#k-p)"/>
+          <path d="M 294 182 L 320 182" fill="none" stroke="#966316" stroke-width="1.6" marker-end="url(#k-a)"/>
+          <path d="M 402 182 L 428 182" fill="none" stroke="#966316" stroke-width="1.6" marker-end="url(#k-a)"/>
+          <path d="M 538 182 L 564 182" fill="none" stroke="#966316" stroke-width="1.6" marker-end="url(#k-a)"/>
+          <path d="M 646 182 L 722 182" fill="none" stroke="#966316" stroke-width="1.6" marker-end="url(#k-a)"/>
+
+          <!-- Bottom Branch Paths (F_v) -->
+          <path d="M 98 390 L 98 424 L 742 424 L 742 382" fill="none" stroke="#24558a" stroke-width="1.5" stroke-dasharray="5 3" marker-end="url(#k-b)"/>
+          <path d="M 150 362 L 184 362" fill="none" stroke="#24558a" stroke-width="1.6" marker-end="url(#k-b)"/>
+          <path d="M 294 362 L 320 362" fill="none" stroke="#966316" stroke-width="1.6" marker-end="url(#k-a)"/>
+          <path d="M 402 362 L 428 362" fill="none" stroke="#966316" stroke-width="1.6" marker-end="url(#k-a)"/>
+          <path d="M 538 362 L 564 362" fill="none" stroke="#966316" stroke-width="1.6" marker-end="url(#k-a)"/>
+          <path d="M 646 362 L 722 362" fill="none" stroke="#966316" stroke-width="1.6" marker-end="url(#k-a)"/>
+
+          <!-- Merge into Concat -> Permute -> Conv1d -> GELU -> Out -->
+          <path d="M 760 182 L 802 182 L 802 256 L 824 256" fill="none" stroke="#966316" stroke-width="1.6" marker-end="url(#k-a)"/>
+          <path d="M 760 362 L 802 362 L 802 288 L 824 288" fill="none" stroke="#966316" stroke-width="1.6" marker-end="url(#k-a)"/>
+          <path d="M 918 272 L 946 272" fill="none" stroke="#966316" stroke-width="1.6" marker-end="url(#k-a)"/>
+          <path d="M 1036 272 L 1064 272" fill="none" stroke="#1d6144" stroke-width="1.6" marker-end="url(#k-t)"/>
+          <path d="M 1184 272 L 1212 272" fill="none" stroke="#1d6144" stroke-width="1.6" marker-end="url(#k-t)"/>
+          <path d="M 1304 272 L 1330 272" fill="none" stroke="#4b5563" stroke-width="1.6" marker-end="url(#k-arr)"/>
+
+          <!-- K-Gate Nodes -->
+          <g class="node-group" data-id="k_fl_in" onclick="selectNode('k_fl_in')">
+            <rect class="node-box" x="46" y="154" width="104" height="56" rx="7" fill="#f3f4f6" stroke="#4b5563" stroke-width="1.6"/>
+            <text x="98" y="177" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">F_l In</text>
+            <text x="98" y="195" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#1f2937">B×HW×C</text>
+          </g>
+
+          <g class="node-group" data-id="k_l_kan1" onclick="selectNode('k_l_kan1')">
+            <rect class="node-box" x="186" y="156" width="108" height="52" rx="6" fill="#f9eed2" stroke="#966316" stroke-width="1.5"/>
+            <text x="240" y="178" text-anchor="middle" font-size="11.5" font-weight="700" fill="#3b2403">KAN Layer 1</text>
+            <text x="240" y="195" text-anchor="middle" font-size="10" font-family="monospace" fill="#543606">B×HW×C</text>
+          </g>
+
+          <g class="node-group" data-id="k_l_relu" onclick="selectNode('k_l_relu')">
+            <rect class="node-box" x="322" y="160" width="80" height="44" rx="6" fill="#f9eed2" stroke="#966316" stroke-width="1.5"/>
+            <text x="362" y="186" text-anchor="middle" font-size="11.5" font-weight="700" fill="#3b2403">ReLU</text>
+          </g>
+
+          <g class="node-group" data-id="k_l_kan2" onclick="selectNode('k_l_kan2')">
+            <rect class="node-box" x="430" y="156" width="108" height="52" rx="6" fill="#f9eed2" stroke="#966316" stroke-width="1.5"/>
+            <text x="484" y="178" text-anchor="middle" font-size="11.5" font-weight="700" fill="#3b2403">KAN Layer 2</text>
+            <text x="484" y="195" text-anchor="middle" font-size="10" font-family="monospace" fill="#543606">B×HW×C</text>
+          </g>
+
+          <g class="node-group" data-id="k_l_tanh" onclick="selectNode('k_l_tanh')">
+            <rect class="node-box" x="566" y="160" width="80" height="44" rx="6" fill="#f9eed2" stroke="#966316" stroke-width="1.5"/>
+            <text x="606" y="186" text-anchor="middle" font-size="11.5" font-weight="700" fill="#3b2403">Tanh</text>
+          </g>
+
+          <g class="node-group" data-id="k_l_mul" onclick="selectNode('k_l_mul')">
+            <circle class="node-box" cx="742" cy="182" r="18" fill="#f9eed2" stroke="#966316" stroke-width="1.8"/>
+            <text x="742" y="188" text-anchor="middle" font-size="15" font-weight="700" fill="#3b2403">⊗</text>
+          </g>
+
+          <g class="node-group" data-id="k_fv_in" onclick="selectNode('k_fv_in')">
+            <rect class="node-box" x="46" y="334" width="104" height="56" rx="7" fill="#f3f4f6" stroke="#4b5563" stroke-width="1.6"/>
+            <text x="98" y="357" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">F_v In</text>
+            <text x="98" y="375" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#1f2937">B×HW×C</text>
+          </g>
+
+          <g class="node-group" data-id="k_v_kan1" onclick="selectNode('k_v_kan1')">
+            <rect class="node-box" x="186" y="336" width="108" height="52" rx="6" fill="#f9eed2" stroke="#966316" stroke-width="1.5"/>
+            <text x="240" y="358" text-anchor="middle" font-size="11.5" font-weight="700" fill="#3b2403">KAN Layer 1</text>
+            <text x="240" y="375" text-anchor="middle" font-size="10" font-family="monospace" fill="#543606">B×HW×C</text>
+          </g>
+
+          <g class="node-group" data-id="k_v_relu" onclick="selectNode('k_v_relu')">
+            <rect class="node-box" x="322" y="340" width="80" height="44" rx="6" fill="#f9eed2" stroke="#966316" stroke-width="1.5"/>
+            <text x="362" y="366" text-anchor="middle" font-size="11.5" font-weight="700" fill="#3b2403">ReLU</text>
+          </g>
+
+          <g class="node-group" data-id="k_v_kan2" onclick="selectNode('k_v_kan2')">
+            <rect class="node-box" x="430" y="336" width="108" height="52" rx="6" fill="#f9eed2" stroke="#966316" stroke-width="1.5"/>
+            <text x="484" y="358" text-anchor="middle" font-size="11.5" font-weight="700" fill="#3b2403">KAN Layer 2</text>
+            <text x="484" y="375" text-anchor="middle" font-size="10" font-family="monospace" fill="#543606">B×HW×C</text>
+          </g>
+
+          <g class="node-group" data-id="k_v_tanh" onclick="selectNode('k_v_tanh')">
+            <rect class="node-box" x="566" y="340" width="80" height="44" rx="6" fill="#f9eed2" stroke="#966316" stroke-width="1.5"/>
+            <text x="606" y="366" text-anchor="middle" font-size="11.5" font-weight="700" fill="#3b2403">Tanh</text>
+          </g>
+
+          <g class="node-group" data-id="k_v_mul" onclick="selectNode('k_v_mul')">
+            <circle class="node-box" cx="742" cy="362" r="18" fill="#f9eed2" stroke="#966316" stroke-width="1.8"/>
+            <text x="742" y="368" text-anchor="middle" font-size="15" font-weight="700" fill="#3b2403">⊗</text>
+          </g>
+
+          <g class="node-group" data-id="k_concat" onclick="selectNode('k_concat')">
+            <rect class="node-box" x="826" y="244" width="92" height="56" rx="6" fill="#f9eed2" stroke="#966316" stroke-width="1.6"/>
+            <text x="872" y="268" text-anchor="middle" font-size="11.5" font-weight="700" fill="#3b2403">Concat</text>
+            <text x="872" y="286" text-anchor="middle" font-size="10" font-family="monospace" fill="#543606">B×HW×2C</text>
+          </g>
+
+          <g class="node-group" data-id="k_perm" onclick="selectNode('k_perm')">
+            <rect class="node-box" x="948" y="246" width="88" height="52" rx="6" fill="#e1ecf7" stroke="#24558a" stroke-width="1.5"/>
+            <text x="992" y="268" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0d223b">Permute</text>
+            <text x="992" y="285" text-anchor="middle" font-size="10" font-family="monospace" fill="#163252">B×2C×HW</text>
+          </g>
+
+          <g class="node-group" data-id="k_conv" onclick="selectNode('k_conv')">
+            <rect class="node-box" x="1066" y="244" width="118" height="56" rx="6" fill="#dff0e8" stroke="#1d6144" stroke-width="1.6"/>
+            <text x="1125" y="267" text-anchor="middle" font-size="11" font-weight="700" fill="#092b1c">Conv1d 1×1 + IN</text>
+            <text x="1125" y="285" text-anchor="middle" font-size="10" font-family="monospace" fill="#12402b">B×C×HW</text>
+          </g>
+
+          <g class="node-group" data-id="k_gelu" onclick="selectNode('k_gelu')">
+            <rect class="node-box" x="1214" y="246" width="90" height="52" rx="6" fill="#dff0e8" stroke="#1d6144" stroke-width="1.5"/>
+            <text x="1259" y="268" text-anchor="middle" font-size="11" font-weight="700" fill="#092b1c">GELU + Drop</text>
+            <text x="1259" y="285" text-anchor="middle" font-size="10" font-family="monospace" fill="#12402b">B×C×HW</text>
+          </g>
+
+          <g class="node-group" data-id="k_out" onclick="selectNode('k_out')">
+            <rect class="node-box" x="1332" y="244" width="88" height="56" rx="8" fill="#0f172a" stroke="#1e293b" stroke-width="1.6"/>
+            <text x="1376" y="267" text-anchor="middle" font-size="11.5" font-weight="700" fill="#ffffff">K-Gate Out</text>
+            <text x="1376" y="285" text-anchor="middle" font-size="10" font-family="monospace" fill="#cbd5e1">B×C×HW</text>
+          </g>
+
+          <!-- Bottom: KAN Linear Atomic Breakdown -->
+          <rect x="24" y="458" width="1412" height="274" rx="12" fill="rgba(46,125,91,0.03)" stroke="#1d6144" stroke-width="1.4"/>
+          <text x="42" y="484" font-size="12" font-weight="700" letter-spacing="0.05em" fill="#12402b">KAN LINEAR LAYER — ATOMIC OPERATIONS (Base Residual + B-Spline Path)</text>
+
+          <!-- KAN Paths -->
+          <path d="M 164 598 L 210 598" fill="none" stroke="#4b5563" stroke-width="1.6" marker-end="url(#k-arr)"/>
+          <path d="M 326 598 L 368 598 L 368 542 L 424 542" fill="none" stroke="#1d6144" stroke-width="1.6" marker-end="url(#k-t)"/>
+          <path d="M 326 598 L 368 598 L 368 656 L 424 656" fill="none" stroke="#966316" stroke-width="1.6" marker-end="url(#k-a)"/>
+
+          <path d="M 580 542 L 664 542" fill="none" stroke="#1d6144" stroke-width="1.6" marker-end="url(#k-t)"/>
+          <path d="M 608 656 L 664 656" fill="none" stroke="#966316" stroke-width="1.6" marker-end="url(#k-a)"/>
+
+          <path d="M 852 542 L 946 542 L 946 578" fill="none" stroke="#1d6144" stroke-width="1.6" marker-end="url(#k-t)"/>
+          <path d="M 880 656 L 946 656 L 946 618" fill="none" stroke="#966316" stroke-width="1.6" marker-end="url(#k-a)"/>
+
+          <path d="M 966 598 L 1030 598" fill="none" stroke="#4b5563" stroke-width="1.6" marker-end="url(#k-arr)"/>
+          <path d="M 1164 598 L 1226 598" fill="none" stroke="#4b5563" stroke-width="1.6" marker-end="url(#k-arr)"/>
+
+          <!-- KAN Nodes -->
+          <g class="node-group" data-id="kan_in" onclick="selectNode('kan_in')">
+            <rect class="node-box" x="48" y="570" width="116" height="56" rx="7" fill="#f3f4f6" stroke="#4b5563" stroke-width="1.6"/>
+            <text x="106" y="593" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">Tokens In</text>
+            <text x="106" y="611" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#1f2937">B×HW×C</text>
+          </g>
+
+          <g class="node-group" data-id="kan_flat" onclick="selectNode('kan_flat')">
+            <rect class="node-box" x="212" y="572" width="114" height="52" rx="6" fill="#e1ecf7" stroke="#24558a" stroke-width="1.5"/>
+            <text x="269" y="594" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0d223b">Flatten Batch</text>
+            <text x="269" y="611" text-anchor="middle" font-size="10" font-family="monospace" fill="#163252">(B·HW)×C</text>
+          </g>
+
+          <g class="node-group" data-id="kan_silu" onclick="selectNode('kan_silu')">
+            <rect class="node-box" x="426" y="516" width="154" height="52" rx="6" fill="#dff0e8" stroke="#1d6144" stroke-width="1.5"/>
+            <text x="503" y="538" text-anchor="middle" font-size="11.5" font-weight="700" fill="#092b1c">SiLU Activation</text>
+            <text x="503" y="555" text-anchor="middle" font-size="10" font-family="monospace" fill="#12402b">(B·HW)×C</text>
+          </g>
+
+          <g class="node-group" data-id="kan_base" onclick="selectNode('kan_base')">
+            <rect class="node-box" x="666" y="516" width="186" height="52" rx="6" fill="#dff0e8" stroke="#1d6144" stroke-width="1.6"/>
+            <text x="759" y="538" text-anchor="middle" font-size="11.5" font-weight="700" fill="#092b1c">Base Linear (W_base)</text>
+            <text x="759" y="555" text-anchor="middle" font-size="10" font-family="monospace" fill="#12402b">(B·HW)×C</text>
+          </g>
+
+          <g class="node-group" data-id="kan_bspline" onclick="selectNode('kan_bspline')">
+            <rect class="node-box" x="426" y="630" width="182" height="54" rx="6" fill="#f9eed2" stroke="#966316" stroke-width="1.5"/>
+            <text x="517" y="652" text-anchor="middle" font-size="11.5" font-weight="700" fill="#3b2403">B-Spline Basis (k=3, g=5)</text>
+            <text x="517" y="669" text-anchor="middle" font-size="10" font-family="monospace" fill="#543606">(B·HW)×(C·8)</text>
+          </g>
+
+          <g class="node-group" data-id="kan_spline" onclick="selectNode('kan_spline')">
+            <rect class="node-box" x="666" y="630" width="214" height="54" rx="6" fill="#f9eed2" stroke="#966316" stroke-width="1.6"/>
+            <text x="773" y="652" text-anchor="middle" font-size="11.5" font-weight="700" fill="#3b2403">Spline Linear (W_sp · Scale)</text>
+            <text x="773" y="669" text-anchor="middle" font-size="10" font-family="monospace" fill="#543606">(B·HW)×C</text>
+          </g>
+
+          <g class="node-group" data-id="kan_add" onclick="selectNode('kan_add')">
+            <circle class="node-box" cx="946" cy="598" r="20" fill="#f9eed2" stroke="#966316" stroke-width="1.8"/>
+            <text x="946" y="604" text-anchor="middle" font-size="16" font-weight="700" fill="#3b2403">+</text>
+          </g>
+
+          <g class="node-group" data-id="kan_reshape" onclick="selectNode('kan_reshape')">
+            <rect class="node-box" x="1032" y="572" width="132" height="52" rx="6" fill="#e1ecf7" stroke="#24558a" stroke-width="1.5"/>
+            <text x="1098" y="594" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0d223b">Reshape Seq</text>
+            <text x="1098" y="611" text-anchor="middle" font-size="10" font-family="monospace" fill="#163252">B×HW×C</text>
+          </g>
+
+          <g class="node-group" data-id="kan_out" onclick="selectNode('kan_out')">
+            <rect class="node-box" x="1228" y="570" width="144" height="56" rx="8" fill="#0f172a" stroke="#1e293b" stroke-width="1.6"/>
+            <text x="1300" y="593" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">KAN Layer Out</text>
+            <text x="1300" y="611" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#cbd5e1">B×HW×C</text>
+          </g>
+        </g>
+      </svg>
+
+      <!-- ==================== VIEW 4: DECODER UPBLOCK (ATOMIC) ==================== -->
+      <svg id="svg-upblock" class="diagram-svg" viewBox="0 0 1380 700" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="u-arr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#4b5563"/>
+          </marker>
+          <marker id="u-b" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#24558a"/>
+          </marker>
+          <marker id="u-a" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#966316"/>
+          </marker>
+        </defs>
+        <g class="viewport">
+          <rect x="24" y="48" width="1332" height="620" rx="12" fill="rgba(36,85,138,0.03)" stroke="#24558a" stroke-width="1.4"/>
+          <text x="42" y="72" font-size="12" font-weight="700" letter-spacing="0.05em" fill="#0d223b">DECODER UPBLOCK — ATOMIC BLOCKS (Skip Attention + ConvTranspose 2×2 + Conv Stack)</text>
+
+          <!-- Dashed Group for Conv Stack -->
+          <rect x="780" y="256" width="386" height="148" rx="10" fill="rgba(36,85,138,0.04)" stroke="#93c5fd" stroke-dasharray="5 3"/>
+          <text x="794" y="276" font-size="10.5" font-weight="700" fill="#24558a">Stacked Conv 3×3</text>
+
+          <!-- Paths -->
+          <!-- Skip branch (Top) -->
+          <path d="M 166 206 L 238 206" fill="none" stroke="#966316" stroke-width="1.7" marker-end="url(#u-a)"/>
+          <path d="M 412 206 L 606 206 L 606 312 L 632 312" fill="none" stroke="#966316" stroke-width="1.7" marker-end="url(#u-a)"/>
+
+          <!-- Decoder feat branch (Bottom) -->
+          <path d="M 166 456 L 218 456" fill="none" stroke="#24558a" stroke-width="1.7" marker-end="url(#u-b)"/>
+          <path d="M 380 456 L 430 456" fill="none" stroke="#24558a" stroke-width="1.7" marker-end="url(#u-b)"/>
+          <path d="M 584 456 L 606 456 L 606 348 L 632 348" fill="none" stroke="#24558a" stroke-width="1.7" marker-end="url(#u-b)"/>
+
+          <!-- Concat -> Conv1 -> Conv2 -> Out -->
+          <path d="M 744 330 L 798 330" fill="none" stroke="#24558a" stroke-width="1.7" marker-end="url(#u-b)"/>
+          <path d="M 960 330 L 992 330" fill="none" stroke="#24558a" stroke-width="1.7" marker-end="url(#u-b)"/>
+          <path d="M 1154 330 L 1196 330" fill="none" stroke="#4b5563" stroke-width="1.7" marker-end="url(#u-arr)"/>
+
+          <!-- Nodes -->
+          <g class="node-group" data-id="u_skip_in" onclick="selectNode('u_skip_in')">
+            <rect class="node-box" x="48" y="176" width="118" height="60" rx="7" fill="#f3f4f6" stroke="#4b5563" stroke-width="1.6"/>
+            <text x="107" y="201" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">Encoder Skip</text>
+            <text x="107" y="220" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#1f2937">B×C_s×2H×2W</text>
+          </g>
+
+          <g class="node-group" data-id="u_pix" onclick="selectNode('u_pix')" ondblclick="switchView('pixlevel')">
+            <rect class="node-box" x="240" y="168" width="172" height="76" rx="8" fill="#f9eed2" stroke="#966316" stroke-width="1.8"/>
+            <text x="326" y="194" text-anchor="middle" font-size="12.5" font-weight="700" fill="#3b2403">PixLevel Attention</text>
+            <text x="326" y="212" text-anchor="middle" font-size="10.5" fill="#543606">[Double-click Tab 5]</text>
+            <text x="326" y="230" text-anchor="middle" font-size="10" font-family="monospace" fill="#543606">B×C_s×2H×2W</text>
+          </g>
+
+          <g class="node-group" data-id="u_x_in" onclick="selectNode('u_x_in')">
+            <rect class="node-box" x="48" y="426" width="118" height="60" rx="7" fill="#f3f4f6" stroke="#4b5563" stroke-width="1.6"/>
+            <text x="107" y="451" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">Decoder Feat</text>
+            <text x="107" y="470" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#1f2937">B×C_up×H×W</text>
+          </g>
+
+          <g class="node-group" data-id="u_deconv" onclick="selectNode('u_deconv')">
+            <rect class="node-box" x="220" y="426" width="160" height="60" rx="6" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/>
+            <text x="300" y="450" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0d223b">ConvTranspose 2×2 (s=2)</text>
+            <text x="300" y="469" text-anchor="middle" font-size="10" font-family="monospace" fill="#163252">B×C_up×2H×2W</text>
+          </g>
+
+          <g class="node-group" data-id="u_align" onclick="selectNode('u_align')">
+            <rect class="node-box" x="432" y="426" width="152" height="60" rx="6" fill="#e1ecf7" stroke="#24558a" stroke-width="1.5"/>
+            <text x="508" y="450" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0d223b">Bilinear Align (if ≠)</text>
+            <text x="508" y="469" text-anchor="middle" font-size="10" font-family="monospace" fill="#163252">B×C_up×2H×2W</text>
+          </g>
+
+          <g class="node-group" data-id="u_concat" onclick="selectNode('u_concat')">
+            <rect class="node-box" x="634" y="298" width="110" height="64" rx="7" fill="#f9eed2" stroke="#966316" stroke-width="1.6"/>
+            <text x="689" y="324" text-anchor="middle" font-size="12" font-weight="700" fill="#3b2403">Concat</text>
+            <text x="689" y="344" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#543606">B×(C_s+C_up)×2H×2W</text>
+          </g>
+
+          <g class="node-group" data-id="u_conv1" onclick="selectNode('u_conv1')">
+            <rect class="node-box" x="800" y="298" width="160" height="64" rx="6" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/>
+            <text x="880" y="324" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0d223b">Conv 3×3 + BN + ReLU</text>
+            <text x="880" y="344" text-anchor="middle" font-size="10" font-family="monospace" fill="#163252">B×C_out×2H×2W</text>
+          </g>
+
+          <g class="node-group" data-id="u_conv2" onclick="selectNode('u_conv2')">
+            <rect class="node-box" x="994" y="298" width="160" height="64" rx="6" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/>
+            <text x="1074" y="324" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0d223b">Conv 3×3 + BN + ReLU</text>
+            <text x="1074" y="344" text-anchor="middle" font-size="10" font-family="monospace" fill="#163252">B×C_out×2H×2W</text>
+          </g>
+
+          <g class="node-group" data-id="u_out" onclick="selectNode('u_out')">
+            <rect class="node-box" x="1198" y="298" width="130" height="64" rx="8" fill="#0f172a" stroke="#1e293b" stroke-width="1.6"/>
+            <text x="1263" y="324" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">UpBlock Out</text>
+            <text x="1263" y="344" text-anchor="middle" font-size="10" font-family="monospace" fill="#cbd5e1">B×C_out×2H×2W</text>
+          </g>
+        </g>
+      </svg>
+
+      <!-- ==================== VIEW 5: PIXLEVEL ATTENTION (ATOMIC) ==================== -->
+      <svg id="svg-pixlevel" class="diagram-svg" viewBox="0 0 1440 700" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="p-arr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#4b5563"/>
+          </marker>
+          <marker id="p-b" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#24558a"/>
+          </marker>
+          <marker id="p-a" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#966316"/>
+          </marker>
+        </defs>
+        <g class="viewport">
+          <rect x="24" y="48" width="1392" height="620" rx="12" fill="rgba(176,125,43,0.03)" stroke="#966316" stroke-width="1.4"/>
+          <text x="42" y="72" font-size="12" font-weight="700" letter-spacing="0.05em" fill="#543606">PIXLEVEL SKIP ATTENTION — ATOMIC BLOCKS</text>
+
+          <!-- Top Skip Residual to Multiply -->
+          <path d="M 102 300 L 102 126 L 1206 126 L 1206 310" fill="none" stroke="#4b5563" stroke-width="1.6" stroke-dasharray="5 3" marker-end="url(#p-arr)"/>
+          <text x="654" y="116" text-anchor="middle" font-size="11" font-family="monospace" fill="#4b5563">Skip Feature Map: B×C×H×W</text>
+
+          <!-- Split to Avg & Max Conv branches -->
+          <path d="M 158 330 L 188 330 L 188 228 L 214 228" fill="none" stroke="#24558a" stroke-width="1.6" marker-end="url(#p-b)"/>
+          <path d="M 158 330 L 188 330 L 188 432 L 214 432" fill="none" stroke="#24558a" stroke-width="1.6" marker-end="url(#p-b)"/>
+
+          <!-- Avg Conv -> Channel Mean -->
+          <path d="M 358 228 L 392 228" fill="none" stroke="#24558a" stroke-width="1.6" marker-end="url(#p-b)"/>
+          <!-- Max Conv -> Channel Max -->
+          <path d="M 358 432 L 392 432" fill="none" stroke="#24558a" stroke-width="1.6" marker-end="url(#p-b)"/>
+
+          <!-- Mean & Max -> Sum (+) and Concat -->
+          <path d="M 502 228 L 542 228 L 542 310" fill="none" stroke="#966316" stroke-width="1.5" marker-end="url(#p-a)"/>
+          <path d="M 502 432 L 542 432 L 542 350" fill="none" stroke="#966316" stroke-width="1.5" marker-end="url(#p-a)"/>
+
+          <path d="M 502 228 L 522 228 L 522 180 L 634 180 L 634 298" fill="none" stroke="#24558a" stroke-width="1.4" marker-end="url(#p-b)"/>
+          <path d="M 502 432 L 522 432 L 522 480 L 634 480 L 634 362" fill="none" stroke="#24558a" stroke-width="1.4" marker-end="url(#p-b)"/>
+          <path d="M 562 330 L 590 330" fill="none" stroke="#966316" stroke-width="1.6" marker-end="url(#p-a)"/>
+
+          <!-- Concat -> Permute1 -> Linear1 -> Linear2 -> Permute2 -> Mul -> Out -->
+          <path d="M 678 330 L 704 330" fill="none" stroke="#966316" stroke-width="1.6" marker-end="url(#p-a)"/>
+          <path d="M 792 330 L 818 330" fill="none" stroke="#966316" stroke-width="1.6" marker-end="url(#p-a)"/>
+          <path d="M 944 330 L 970 330" fill="none" stroke="#966316" stroke-width="1.6" marker-end="url(#p-a)"/>
+          <path d="M 1068 330 L 1094 330" fill="none" stroke="#966316" stroke-width="1.6" marker-end="url(#p-a)"/>
+          <path d="M 1166 330 L 1186 330" fill="none" stroke="#966316" stroke-width="1.6" marker-end="url(#p-a)"/>
+          <path d="M 1226 330 L 1254 330" fill="none" stroke="#4b5563" stroke-width="1.6" marker-end="url(#p-arr)"/>
+
+          <!-- Nodes -->
+          <g class="node-group" data-id="p_in" onclick="selectNode('p_in')">
+            <rect class="node-box" x="46" y="302" width="112" height="56" rx="7" fill="#f3f4f6" stroke="#4b5563" stroke-width="1.6"/>
+            <text x="102" y="325" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">Skip In</text>
+            <text x="102" y="343" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#1f2937">B×C×H×W</text>
+          </g>
+
+          <g class="node-group" data-id="p_conv_avg" onclick="selectNode('p_conv_avg')">
+            <rect class="node-box" x="216" y="200" width="142" height="56" rx="6" fill="#e1ecf7" stroke="#24558a" stroke-width="1.5"/>
+            <text x="287" y="223" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0d223b">Conv 1×1 + BN + ReLU</text>
+            <text x="287" y="241" text-anchor="middle" font-size="10" font-family="monospace" fill="#163252">B×C×H×W</text>
+          </g>
+
+          <g class="node-group" data-id="p_mean" onclick="selectNode('p_mean')">
+            <rect class="node-box" x="394" y="200" width="108" height="56" rx="6" fill="#e1ecf7" stroke="#24558a" stroke-width="1.5"/>
+            <text x="448" y="223" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0d223b">Channel Mean</text>
+            <text x="448" y="241" text-anchor="middle" font-size="10" font-family="monospace" fill="#163252">B×1×H×W</text>
+          </g>
+
+          <g class="node-group" data-id="p_conv_max" onclick="selectNode('p_conv_max')">
+            <rect class="node-box" x="216" y="404" width="142" height="56" rx="6" fill="#e1ecf7" stroke="#24558a" stroke-width="1.5"/>
+            <text x="287" y="427" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0d223b">Conv 1×1 + BN + ReLU</text>
+            <text x="287" y="445" text-anchor="middle" font-size="10" font-family="monospace" fill="#163252">B×C×H×W</text>
+          </g>
+
+          <g class="node-group" data-id="p_max" onclick="selectNode('p_max')">
+            <rect class="node-box" x="394" y="404" width="108" height="56" rx="6" fill="#e1ecf7" stroke="#24558a" stroke-width="1.5"/>
+            <text x="448" y="427" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0d223b">Channel Max</text>
+            <text x="448" y="445" text-anchor="middle" font-size="10" font-family="monospace" fill="#163252">B×1×H×W</text>
+          </g>
+
+          <g class="node-group" data-id="p_sum" onclick="selectNode('p_sum')">
+            <circle class="node-box" cx="542" cy="330" r="18" fill="#f9eed2" stroke="#966316" stroke-width="1.8"/>
+            <text x="542" y="336" text-anchor="middle" font-size="16" font-weight="700" fill="#3b2403">+</text>
+          </g>
+
+          <g class="node-group" data-id="p_concat" onclick="selectNode('p_concat')">
+            <rect class="node-box" x="592" y="300" width="86" height="60" rx="6" fill="#f9eed2" stroke="#966316" stroke-width="1.6"/>
+            <text x="635" y="324" text-anchor="middle" font-size="11.5" font-weight="700" fill="#3b2403">Concat (3)</text>
+            <text x="635" y="342" text-anchor="middle" font-size="10" font-family="monospace" fill="#543606">B×3×H×W</text>
+          </g>
+
+          <g class="node-group" data-id="p_perm1" onclick="selectNode('p_perm1')">
+            <rect class="node-box" x="706" y="302" width="86" height="56" rx="6" fill="#e1ecf7" stroke="#24558a" stroke-width="1.5"/>
+            <text x="749" y="325" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0d223b">Permute</text>
+            <text x="749" y="343" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#163252">B×H×W×3</text>
+          </g>
+
+          <g class="node-group" data-id="p_lin1" onclick="selectNode('p_lin1')">
+            <rect class="node-box" x="820" y="302" width="124" height="56" rx="6" fill="#f9eed2" stroke="#966316" stroke-width="1.5"/>
+            <text x="882" y="325" text-anchor="middle" font-size="11" font-weight="700" fill="#3b2403">Linear (3→6)+ReLU</text>
+            <text x="882" y="343" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#543606">B×H×W×6</text>
+          </g>
+
+          <g class="node-group" data-id="p_lin2" onclick="selectNode('p_lin2')">
+            <rect class="node-box" x="972" y="302" width="96" height="56" rx="6" fill="#f9eed2" stroke="#966316" stroke-width="1.5"/>
+            <text x="1020" y="325" text-anchor="middle" font-size="11" font-weight="700" fill="#3b2403">Linear (6→1)</text>
+            <text x="1020" y="343" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#543606">B×H×W×1</text>
+          </g>
+
+          <g class="node-group" data-id="p_perm2" onclick="selectNode('p_perm2')">
+            <rect class="node-box" x="1096" y="302" width="70" height="56" rx="6" fill="#e1ecf7" stroke="#24558a" stroke-width="1.5"/>
+            <text x="1131" y="325" text-anchor="middle" font-size="11" font-weight="700" fill="#0d223b">Permute</text>
+            <text x="1131" y="343" text-anchor="middle" font-size="9" font-family="monospace" fill="#163252">B×1×H×W</text>
+          </g>
+
+          <g class="node-group" data-id="p_mul" onclick="selectNode('p_mul')">
+            <circle class="node-box" cx="1206" cy="330" r="18" fill="#f9eed2" stroke="#966316" stroke-width="1.8"/>
+            <text x="1206" y="336" text-anchor="middle" font-size="15" font-weight="700" fill="#3b2403">⊗</text>
+          </g>
+
+          <g class="node-group" data-id="p_out" onclick="selectNode('p_out')">
+            <rect class="node-box" x="1256" y="302" width="132" height="56" rx="8" fill="#0f172a" stroke="#1e293b" stroke-width="1.6"/>
+            <text x="1322" y="325" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">Attended Skip</text>
+            <text x="1322" y="343" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#cbd5e1">B×C×H×W</text>
+          </g>
+        </g>
+      </svg>
+
+      <div class="canvas-hint">Kéo để di chuyển • Cuộn chuột để Zoom • Double-click khối tổng hợp để mở chi tiết</div>
+    </div>
+
+    <aside class="inspector">
+      <div class="ins-header">
+        <h2 id="insTitle">Chọn một block trên sơ đồ</h2>
+        <div class="ins-tag" id="insTag">Atomic Architecture View</div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Vai trò</div>
+        <p id="insDesc">Mỗi khối trên hình là một phép toán đơn lẻ. Chuyển 5 tab ở trên hoặc double-click vào BCAM, K-Gate, UpBlock, PixLevel để xem chi tiết từng phép toán.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Tensor Shape</div>
+        <pre class="mono-block" id="insShape">Input : B×3×224×224, B×N_t
+Output: B×K×224×224</pre>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Phép toán</div>
+        <pre class="mono-block" id="insDetail">Click bất kỳ khối nào hoặc bấm Next ▶</pre>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    const NODE_INFO = {
+      // Overview
+      img: { title: "Input Image", tag: "Input", desc: "Ảnh y khoa 2D đầu vào chuẩn hóa về 3 kênh.", shape: "B×3×224×224", detail: "Đầu vào cho nhánh Vision Encoder." },
+      txt_in: { title: "Text Prompt", tag: "Input", desc: "Mô tả lâm sàng được tokenize tối đa 18 token.", shape: "B×N_t (N_t = 18)", detail: "Padding/truncation về max_length = 18." },
+      down0: { title: "Down Block 0", tag: "Vision Encoder", desc: "Hai lớp tích chập 3×3 + BatchNorm + ReLU ở độ phân giải gốc.", shape: "B×3×224×224 → B×C×224×224", detail: "(Conv2d 3×3 → BN → ReLU) × 2 (C = 64)" },
+      down1: { title: "MaxPool + Down Block 1", tag: "Vision Encoder", desc: "Giảm phân giải 2× rồi qua 2 lớp Conv 3×3 tăng gấp đôi số kênh.", shape: "B×C×224×224 → B×2C×112×112", detail: "MaxPool2d(2) → (Conv2d 3×3 → BN → ReLU) × 2" },
+      down2: { title: "MaxPool + Down Block 2", tag: "Vision Encoder", desc: "Giảm phân giải xuống 56×56 và trích xuất 4C kênh đặc trưng.", shape: "B×2C×112×112 → B×4C×56×56", detail: "MaxPool2d(2) → (Conv2d 3×3 → BN → ReLU) × 2" },
+      down3: { title: "MaxPool + Down Block 3", tag: "Vision Encoder", desc: "Giảm phân giải xuống 28×28 và trích xuất 8C kênh đặc trưng.", shape: "B×4C×56×56 → B×8C×28×28", detail: "MaxPool2d(2) → (Conv2d 3×3 → BN → ReLU) × 2" },
+      down4: { title: "MaxPool + Down Block 4 + Patch Mask", tag: "Bottleneck", desc: "Tầng sâu nhất 14×14, áp dụng che ngẫu nhiên theo patch khi train.", shape: "B×8C×28×28 → B×8C×14×14", detail: "MaxPool2d(2) → Conv×2 → Random Patch Mask (train)" },
+      clip_enc: { title: "CLIP Text Encoder (Frozen)", tag: "Language Encoder", desc: "Mã hóa câu mô tả bằng CLIP ViT-B/32 đóng băng và che ngẫu nhiên token khi train.", shape: "B×N_t → B×N_t×512", detail: "CLIPTextModel (Frozen) → Random Token Mask (train)" },
+      bcam4: { title: "BCAM Stage 4 (Bottleneck)", tag: "Cross-Modal Fusion", desc: "Tương tác hai chiều ảnh-văn bản và cổng K-Gate tại tỉ lệ 14×14.", shape: "B×8C×14×14, B×N_t×512 → B×8C×14×14", detail: "Double-click hoặc chọn Tab 2 để xem chi tiết." },
+      up3: { title: "Decoder UpBlock 3", tag: "Decoder", desc: "Tăng phân giải 14×14 → 28×28 và hợp nhất skip tầng 3 qua PixLevel Attention.", shape: "B×8C×14×14 + B×8C×28×28 → B×4C×28×28", detail: "Double-click hoặc chọn Tab 4 để xem chi tiết." },
+      bcam3: { title: "BCAM Stage 3", tag: "Cross-Modal Fusion", desc: "Tương tác hai chiều ảnh-văn bản tại tỉ lệ 28×28.", shape: "B×4C×28×28, B×N_t×512 → B×4C×28×28", detail: "Double-click hoặc chọn Tab 2 để xem chi tiết." },
+      up2: { title: "Decoder UpBlock 2", tag: "Decoder", desc: "Tăng phân giải 28×28 → 56×56 và hợp nhất skip tầng 2.", shape: "B×4C×28×28 + B×4C×56×56 → B×2C×56×56", detail: "Double-click hoặc chọn Tab 4 để xem chi tiết." },
+      bcam2: { title: "BCAM Stage 2", tag: "Cross-Modal Fusion", desc: "Tương tác hai chiều ảnh-văn bản tại tỉ lệ 56×56.", shape: "B×2C×56×56, B×N_t×512 → B×2C×56×56", detail: "Double-click hoặc chọn Tab 2 để xem chi tiết." },
+      up1: { title: "Decoder UpBlock 1", tag: "Decoder", desc: "Tăng phân giải 56×56 → 112×112 và hợp nhất skip tầng 1.", shape: "B×2C×56×56 + B×2C×112×112 → B×C×112×112", detail: "Double-click hoặc chọn Tab 4 để xem chi tiết." },
+      bcam1: { title: "BCAM Stage 1", tag: "Cross-Modal Fusion", desc: "Tương tác hai chiều ảnh-văn bản tại tỉ lệ 112×112.", shape: "B×C×112×112, B×N_t×512 → B×C×112×112", detail: "Double-click hoặc chọn Tab 2 để xem chi tiết." },
+      up0: { title: "Decoder UpBlock 0", tag: "Decoder", desc: "Tăng phân giải 112×112 → 224×224 và hợp nhất skip tầng 0.", shape: "B×C×112×112 + B×C×224×224 → B×C×224×224", detail: "Double-click hoặc chọn Tab 4 để xem chi tiết." },
+      out_head: { title: "Segmentation Head", tag: "Output", desc: "Chiếu C kênh về K lớp và qua hàm Sigmoid tạo mask xác suất.", shape: "B×C×224×224 → B×K×224×224", detail: "Conv2d(C→K, k=1) → Sigmoid" },
+      deepsup: { title: "Deep Supervision Heads", tag: "Auxiliary Output", desc: "4 đầu ra phụ ở các tỉ lệ BCAM 1–4 giúp tối ưu đa tỉ lệ.", shape: "f1..f4 → 4 × (B×K×H_i×W_i)", detail: "Conv2d(C_i→K, k=1) → Sigmoid (khi bật deep_supervision)" },
+      comp_bcam: { title: "BCAM Module", tag: "Composite Block", desc: "Khối Cross-Attention hai chiều kèm PosEnc 2D và cổng K-Gate.", shape: "B×C×H×W → B×C×H×W", detail: "Double-click hoặc chọn Tab 2." },
+      comp_kgate: { title: "K-Gate & KAN Linear", tag: "Composite Block", desc: "Cổng điều tiết kênh dùng mạng KAN với hàm cơ sở B-Spline.", shape: "2×(B×HW×C) → B×C×HW", detail: "Double-click hoặc chọn Tab 3." },
+      comp_upblock: { title: "Decoder UpBlock", tag: "Composite Block", desc: "Khối giải mã kết hợp PixLevel Attention trên skip và ConvTranspose 2×2.", shape: "B×C_up×H×W → B×C_out×2H×2W", detail: "Double-click hoặc chọn Tab 4." },
+      comp_pix: { title: "PixLevel Skip Attention", tag: "Composite Block", desc: "Tạo bản đồ chú ý mức pixel từ nhánh Average Pool và Max Pool.", shape: "B×C×H×W → B×C×H×W", detail: "Double-click hoặc chọn Tab 5." },
+
+      // BCAM atomic
+      b_vis_in: { title: "Visual Feature Input", tag: "Input", desc: "Bản đồ đặc trưng không gian từ encoder hoặc decoder stage trước.", shape: "B×C×H×W", detail: "Đi vào cả nhánh PosEnc và nhánh skip Flatten." },
+      b_pos: { title: "2D Sinusoidal Position Embedding", tag: "Positional Encoding", desc: "Cộng mã hóa vị trí sin/cos 2D cố định theo trục Y và X.", shape: "B×C×H×W → B×C×H×W", detail: "x + PE_2D (1×C×H×W)" },
+      b_vflat: { title: "Flatten Spatial", tag: "Shape Op", desc: "Trải phẳng trục không gian H×W thành chiều chuỗi HW.", shape: "B×C×H×W → B×C×HW", detail: "HW = H × W" },
+      b_vk: { title: "Vision Key Projection", tag: "Projection", desc: "Chiếu và chuẩn hóa đặc trưng ảnh làm Key, tách thành 8 heads.", shape: "B×C×HW → B×8×HW×D", detail: "Conv1d(C→C, k=1) → InstanceNorm1d → Reshape (D = C/8)" },
+      b_vv: { title: "Vision Value Projection", tag: "Projection", desc: "Chiếu và chuẩn hóa đặc trưng ảnh làm Value, tách thành 8 heads.", shape: "B×C×HW → B×8×HW×D", detail: "Conv1d(C→C, k=1) → InstanceNorm1d → Reshape (D = C/8)" },
+      b_txt_in: { title: "Text Feature Input", tag: "Input", desc: "Chuỗi token văn bản từ CLIP Text Encoder.", shape: "B×N_t×512", detail: "N_t = số token văn bản" },
+      b_ttrans: { title: "Transpose", tag: "Shape Op", desc: "Đảo chiều để đưa kênh 512 lên trước cho Conv1d.", shape: "B×N_t×512 → B×512×N_t", detail: "Transpose(1, 2)" },
+      b_lk: { title: "Language Key Projection", tag: "Projection", desc: "Chiếu từ 512 về C kênh và tách 8 heads làm Key ngôn ngữ.", shape: "B×512×N_t → B×8×D×N_t", detail: "Conv1d(512→C, k=1) → InstanceNorm1d → Reshape" },
+      b_lv: { title: "Language Value Projection", tag: "Projection", desc: "Chiếu từ 512 về C kênh và tách 8 heads làm Value ngôn ngữ.", shape: "B×512×N_t → B×8×N_t×D", detail: "Conv1d(512→C, k=1) → InstanceNorm1d → Reshape" },
+      b_sim: { title: "Scaled Dot-Product Similarity", tag: "Attention", desc: "Tính ma trận tương đồng giữa Vision Key và Language Key.", shape: "B×8×HW×D · B×8×D×N_t → B×8×HW×N_t", detail: "(V_K · L_K) / √C" },
+      b_soft_v2l: { title: "Softmax (Vision → Language)", tag: "Attention", desc: "Chuẩn hóa trọng số chú ý từ mỗi pixel ảnh tới các token văn bản.", shape: "B×8×HW×N_t", detail: "Softmax theo chiều N_t" },
+      b_fv: { title: "Vision Attended Output (F_v)", tag: "Attention", desc: "Tổng hợp thông tin văn bản cho từng vị trí ảnh và gộp 8 heads.", shape: "B×8×HW×N_t · B×8×N_t×D → B×HW×C", detail: "MatMul(attn_v2l, L_V) → Reshape" },
+      b_soft_l2v: { title: "Transpose + Softmax (L → V)", tag: "Attention", desc: "Chuyển vị ma trận tương đồng và chuẩn hóa theo chiều không gian HW.", shape: "B×8×N_t×HW", detail: "Softmax(sim_map^T, dim=-1)" },
+      b_fl: { title: "Language Attended Output (F_l)", tag: "Attention", desc: "Tổng hợp đặc trưng ảnh được dẫn hướng bởi ngôn ngữ.", shape: "B×8×N_t×HW, B×8×HW×D → B×HW×C", detail: "Einsum(attn_l2v, V_V) → Reshape" },
+      b_kgate: { title: "K-Gate Fusion Module", tag: "Gating", desc: "Lọc nhiễu từng nhánh bằng cổng KAN và hợp nhất thành đặc trưng C kênh.", shape: "F_l, F_v (B×HW×C) → B×C×HW", detail: "Double-click hoặc chọn Tab 3 để xem chi tiết." },
+      b_add: { title: "Residual Addition", tag: "Merge", desc: "Cộng đặc trưng ảnh ban đầu đã trải phẳng với đầu ra K-Gate.", shape: "B×C×HW + B×C×HW → B×C×HW", detail: "img_flat + fused" },
+      b_proj: { title: "Output Projection", tag: "Projection", desc: "Chiếu tuyến tính 1×1, chuẩn hóa InstanceNorm, kích hoạt GELU và Dropout.", shape: "B×C×HW → B×C×HW", detail: "Conv1d(C→C, k=1) → IN → GELU → Dropout" },
+      b_reshape: { title: "Reshape to 2D", tag: "Shape Op", desc: "Khôi phục lại kích thước bản đồ không gian 2D.", shape: "B×C×HW → B×C×H×W", detail: "View(B, C, H, W)" },
+      b_out: { title: "BCAM Output", tag: "Output", desc: "Đặc trưng đa phương thức đã được căn chỉnh đưa vào Decoder UpBlock.", shape: "B×C×H×W", detail: "Đầu ra BCAM" },
+
+      // K-Gate & KAN atomic
+      k_fl_in: { title: "Language Attended In (F_l)", tag: "Input", desc: "Đặc trưng nhánh ngôn ngữ từ Cross-Attention.", shape: "B×HW×C", detail: "Đi vào nhánh cổng KAN và nhánh nhân ⊗." },
+      k_l_kan1: { title: "KAN Layer 1 (Language)", tag: "KAN", desc: "Biến đổi phi tuyến học được bằng B-Spline trên từng cạnh.", shape: "B×HW×C → B×HW×C", detail: "KANLinear(C → C, grid=5, order=3)" },
+      k_l_relu: { title: "ReLU Activation", tag: "Activation", desc: "Kích hoạt ReLU giữa hai lớp KAN.", shape: "B×HW×C → B×HW×C", detail: "ReLU" },
+      k_l_kan2: { title: "KAN Layer 2 (Language)", tag: "KAN", desc: "Tinh chỉnh vector trọng số cổng cho nhánh ngôn ngữ.", shape: "B×HW×C → B×HW×C", detail: "KANLinear(C → C, grid=5, order=3)" },
+      k_l_tanh: { title: "Tanh Gate", tag: "Activation", desc: "Ép giá trị cổng g_l vào khoảng (-1, 1).", shape: "B×HW×C → B×HW×C", detail: "g_l = tanh(...)" },
+      k_l_mul: { title: "Element-wise Gate (a_l)", tag: "Gating", desc: "Nhân cổng g_l với đặc trưng đầu vào F_l.", shape: "B×HW×C ⊗ B×HW×C → B×HW×C", detail: "a_l = F_l ⊙ g_l" },
+      k_fv_in: { title: "Vision Attended In (F_v)", tag: "Input", desc: "Đặc trưng nhánh thị giác từ Cross-Attention.", shape: "B×HW×C", detail: "Đi vào nhánh cổng KAN và nhánh nhân ⊗." },
+      k_v_kan1: { title: "KAN Layer 1 (Vision)", tag: "KAN", desc: "Biến đổi phi tuyến học được bằng B-Spline cho nhánh thị giác.", shape: "B×HW×C → B×HW×C", detail: "KANLinear(C → C, grid=5, order=3)" },
+      k_v_relu: { title: "ReLU Activation", tag: "Activation", desc: "Kích hoạt ReLU giữa hai lớp KAN.", shape: "B×HW×C → B×HW×C", detail: "ReLU" },
+      k_v_kan2: { title: "KAN Layer 2 (Vision)", tag: "KAN", desc: "Tinh chỉnh vector trọng số cổng cho nhánh thị giác.", shape: "B×HW×C → B×HW×C", detail: "KANLinear(C → C, grid=5, order=3)" },
+      k_v_tanh: { title: "Tanh Gate", tag: "Activation", desc: "Ép giá trị cổng g_v vào khoảng (-1, 1).", shape: "B×HW×C → B×HW×C", detail: "g_v = tanh(...)" },
+      k_v_mul: { title: "Element-wise Gate (a_v)", tag: "Gating", desc: "Nhân cổng g_v với đặc trưng đầu vào F_v.", shape: "B×HW×C ⊗ B×HW×C → B×HW×C", detail: "a_v = F_v ⊙ g_v" },
+      k_concat: { title: "Concatenation", tag: "Merge", desc: "Ghép hai nhánh đã qua cổng a_l và a_v theo chiều kênh.", shape: "2×(B×HW×C) → B×HW×2C", detail: "Concat([a_l, a_v], dim=-1)" },
+      k_perm: { title: "Permute", tag: "Shape Op", desc: "Đưa chiều kênh 2C lên trước để chạy tích chập 1D.", shape: "B×HW×2C → B×2C×HW", detail: "Permute(0, 2, 1)" },
+      k_conv: { title: "Conv1d 1×1 + InstanceNorm", tag: "Fusion", desc: "Nén 2C kênh hợp nhất về C kênh và chuẩn hóa theo từng mẫu.", shape: "B×2C×HW → B×C×HW", detail: "Conv1d(2C→C, k=1) → InstanceNorm1d(C)" },
+      k_gelu: { title: "GELU + Dropout", tag: "Act & Reg", desc: "Kích hoạt phi tuyến GELU và điều chuẩn Dropout.", shape: "B×C×HW → B×C×HW", detail: "GELU → Dropout" },
+      k_out: { title: "K-Gate Output", tag: "Output", desc: "Đặc trưng đã hợp nhất trả về nhánh Residual của BCAM.", shape: "B×C×HW", detail: "Đầu ra K-Gate" },
+      kan_in: { title: "KAN Tokens Input", tag: "Input", desc: "Chuỗi đặc trưng đầu vào của một lớp KAN.", shape: "B×HW×C", detail: "Đầu vào 3 chiều." },
+      kan_flat: { title: "Flatten Batch & Tokens", tag: "Shape Op", desc: "Gộp chiều batch và token thành ma trận 2D để tính B-Spline.", shape: "B×HW×C → (B·HW)×C", detail: "Reshape(B·HW, C)" },
+      kan_silu: { title: "SiLU Base Activation", tag: "Base Path", desc: "Hàm kích hoạt SiLU cho nhánh tuyến tính cơ sở.", shape: "(B·HW)×C → (B·HW)×C", detail: "SiLU(x) = x · σ(x)" },
+      kan_base: { title: "Base Linear Transform", tag: "Base Path", desc: "Nhân ma trận trọng số cơ sở tương tự nhánh residual.", shape: "(B·HW)×C → (B·HW)×C", detail: "SiLU(x) · W_base^T" },
+      kan_bspline: { title: "B-Spline Basis Evaluation", tag: "Spline Path", desc: "Tính đệ quy các hàm cơ sở B-Spline bậc 3 trên lưới 5 khoảng.", shape: "(B·HW)×C → (B·HW)×(C·8)", detail: "grid_size=5, spline_order=3 → 8 hệ số/kênh" },
+      kan_spline: { title: "Scaled Spline Linear", tag: "Spline Path", desc: "Tổ hợp tuyến tính các hàm cơ sở theo trọng số spline và hệ số tỷ lệ.", shape: "(B·HW)×(C·8) → (B·HW)×C", detail: "splines(x) · (W_spline ⊙ spline_scaler)^T" },
+      kan_add: { title: "Base + Spline Addition", tag: "Merge", desc: "Cộng nhánh tuyến tính cơ sở với nhánh B-Spline phi tuyến.", shape: "(B·HW)×C + (B·HW)×C → (B·HW)×C", detail: "base_output + spline_output" },
+      kan_reshape: { title: "Reshape to Sequence", tag: "Shape Op", desc: "Khôi phục kích thước chuỗi 3 chiều.", shape: "(B·HW)×C → B×HW×C", detail: "Reshape(B, HW, C)" },
+      kan_out: { title: "KAN Layer Output", tag: "Output", desc: "Đầu ra của một lớp KAN.", shape: "B×HW×C", detail: "Đầu ra KANLinear" },
+
+      // UpBlock atomic
+      u_skip_in: { title: "Encoder Skip Input", tag: "Input", desc: "Đặc trưng skip độ phân giải cao từ DownBlock tương ứng.", shape: "B×C_s×2H×2W", detail: "Truyền vào PixLevel Attention." },
+      u_pix: { title: "PixLevel Attention", tag: "Skip Attention", desc: "Lọc nhiễu skip connection bằng trọng số chú ý từng pixel.", shape: "B×C_s×2H×2W → B×C_s×2H×2W", detail: "Double-click hoặc chọn Tab 5 để xem chi tiết." },
+      u_x_in: { title: "Decoder Feature Input", tag: "Input", desc: "Đặc trưng từ tầng giải mã sâu hơn (đã qua BCAM).", shape: "B×C_up×H×W", detail: "Độ phân giải H×W." },
+      u_deconv: { title: "ConvTranspose 2×2", tag: "Upsampling", desc: "Tích chập chuyển vị bước nhảy 2 để phóng đại không gian gấp đôi.", shape: "B×C_up×H×W → B×C_up×2H×2W", detail: "ConvTranspose2d(kernel=2, stride=2)" },
+      u_align: { title: "Bilinear Spatial Align", tag: "Alignment", desc: "Nội suy song tuyến tính nếu kích thước chưa khớp skip.", shape: "B×C_up×2H×2W → B×C_up×2H×2W", detail: "Bilinear Interpolate (khi kích thước lệch)" },
+      u_concat: { title: "Channel Concatenation", tag: "Merge", desc: "Ghép skip đã qua chú ý với nhánh upsample theo chiều kênh.", shape: "B×(C_s+C_up)×2H×2W", detail: "Concat([skip_att, up_x], dim=1)" },
+      u_conv1: { title: "Conv 3×3 + BN + ReLU (1)", tag: "Spatial Conv", desc: "Lớp tích chập đầu tiên hòa trộn thông tin và đưa về C_out kênh.", shape: "B×(C_s+C_up)×2H×2W → B×C_out×2H×2W", detail: "Conv2d(3×3) → BatchNorm2d → ReLU" },
+      u_conv2: { title: "Conv 3×3 + BN + ReLU (2)", tag: "Spatial Conv", desc: "Lớp tích chập thứ hai tinh chỉnh đặc trưng không gian.", shape: "B×C_out×2H×2W → B×C_out×2H×2W", detail: "Conv2d(3×3) → BatchNorm2d → ReLU" },
+      u_out: { title: "UpBlock Output", tag: "Output", desc: "Đầu ra của tầng giải mã, chuyển sang BCAM tiếp theo hoặc Seg Head.", shape: "B×C_out×2H×2W", detail: "Đầu ra UpBlock" },
+
+      // PixLevel atomic
+      p_in: { title: "Skip Feature Input", tag: "Input", desc: "Bản đồ đặc trưng skip từ encoder.", shape: "B×C×H×W", detail: "Chia vào 2 nhánh pooling và 1 nhánh skip nhân ⊗." },
+      p_conv_avg: { title: "Avg-Branch Conv 1×1", tag: "Projection", desc: "Biến đổi tuyến tính 1×1 + BN + ReLU trước khi lấy trung bình.", shape: "B×C×H×W → B×C×H×W", detail: "Conv2d(C→C, k=1) → BN → ReLU" },
+      p_mean: { title: "Channel Mean Pool", tag: "Pooling", desc: "Lấy trung bình theo chiều kênh tạo bản đồ 1 kênh.", shape: "B×C×H×W → B×1×H×W", detail: "Mean(dim=1, keepdim=True)" },
+      p_conv_max: { title: "Max-Branch Conv 1×1", tag: "Projection", desc: "Biến đổi tuyến tính 1×1 + BN + ReLU trước khi lấy cực đại.", shape: "B×C×H×W → B×C×H×W", detail: "Conv2d(C→C, k=1) → BN → ReLU" },
+      p_max: { title: "Channel Max Pool", tag: "Pooling", desc: "Lấy giá trị lớn nhất theo chiều kênh tạo bản đồ 1 kênh.", shape: "B×C×H×W → B×1×H×W", detail: "Max(dim=1, keepdim=True)" },
+      p_sum: { title: "Element-wise Sum", tag: "Merge", desc: "Cộng hai bản đồ trung bình và cực đại.", shape: "B×1×H×W + B×1×H×W → B×1×H×W", detail: "avg_feat + max_feat" },
+      p_concat: { title: "3-Map Concatenation", tag: "Merge", desc: "Ghép 3 bản đồ (avg, max, avg+max) theo chiều kênh.", shape: "3×(B×1×H×W) → B×3×H×W", detail: "Concat([avg, max, avg+max], dim=1)" },
+      p_perm1: { title: "Permute Channels Last", tag: "Shape Op", desc: "Đưa chiều 3 kênh về cuối để chạy Linear theo từng pixel.", shape: "B×3×H×W → B×H×W×3", detail: "Permute(0, 2, 3, 1)" },
+      p_lin1: { title: "Bottleneck Linear 1 + ReLU", tag: "MLP", desc: "Mở rộng từ 3 lên 6 kênh (reduction_ratio = 2) và qua ReLU.", shape: "B×H×W×3 → B×H×W×6", detail: "Linear(3 → 6) → ReLU" },
+      p_lin2: { title: "Bottleneck Linear 2", tag: "MLP", desc: "Chiếu từ 6 về 1 trọng số chú ý cho mỗi pixel.", shape: "B×H×W×6 → B×H×W×1", detail: "Linear(6 → 1)" },
+      p_perm2: { title: "Permute Channels First", tag: "Shape Op", desc: "Đưa chiều kênh về lại vị trí chuẩn NCHW.", shape: "B×H×W×1 → B×1×H×W", detail: "Permute(0, 3, 1, 2)" },
+      p_mul: { title: "Pixel-wise Multiply", tag: "Attention", desc: "Nhân bản đồ skip gốc với trọng số chú ý từng pixel.", shape: "B×C×H×W ⊗ B×1×H×W → B×C×H×W", detail: "x * attn_map" },
+      p_out: { title: "Attended Skip Output", tag: "Output", desc: "Bản đồ skip đã được tinh lọc, đưa vào Concat của UpBlock.", shape: "B×C×H×W", detail: "Đầu ra PixLevel Attention" }
+    };
+
+    const VIEW_STEPS = {
+      overview: [
+        { label: "1. Inputs", ids: ["img", "txt_in"], focus: "img" },
+        { label: "2. Vision Enc", ids: ["down0", "down1", "down2", "down3", "down4"], focus: "down4" },
+        { label: "3. Text Enc", ids: ["clip_enc"], focus: "clip_enc" },
+        { label: "4. Bottleneck", ids: ["bcam4", "comp_bcam", "comp_kgate"], focus: "bcam4" },
+        { label: "5. Decoder", ids: ["up3", "bcam3", "up2", "bcam2", "up1", "bcam1", "up0", "comp_upblock", "comp_pix"], focus: "up3" },
+        { label: "6. Output", ids: ["out_head", "deepsup"], focus: "out_head" }
+      ],
+      bcam: [
+        { label: "1. Prep & Pos", ids: ["b_vis_in", "b_pos", "b_vflat", "b_txt_in", "b_ttrans"], focus: "b_pos" },
+        { label: "2. K/V Proj", ids: ["b_vk", "b_vv", "b_lk", "b_lv"], focus: "b_vk" },
+        { label: "3. Cross-Attn", ids: ["b_sim", "b_soft_v2l", "b_fv", "b_soft_l2v", "b_fl"], focus: "b_sim" },
+        { label: "4. K-Gate", ids: ["b_kgate"], focus: "b_kgate" },
+        { label: "5. Res & Out", ids: ["b_add", "b_proj", "b_reshape", "b_out"], focus: "b_proj" }
+      ],
+      kgate: [
+        { label: "1. Inputs", ids: ["k_fl_in", "k_fv_in"], focus: "k_fl_in" },
+        { label: "2. Lang Gate", ids: ["k_l_kan1", "k_l_relu", "k_l_kan2", "k_l_tanh", "k_l_mul"], focus: "k_l_kan1" },
+        { label: "3. Vis Gate", ids: ["k_v_kan1", "k_v_relu", "k_v_kan2", "k_v_tanh", "k_v_mul"], focus: "k_v_kan1" },
+        { label: "4. Fuse Conv", ids: ["k_concat", "k_perm", "k_conv", "k_gelu", "k_out"], focus: "k_conv" },
+        { label: "5. KAN Base", ids: ["kan_in", "kan_flat", "kan_silu", "kan_base"], focus: "kan_base" },
+        { label: "6. KAN Spline", ids: ["kan_bspline", "kan_spline", "kan_add", "kan_reshape", "kan_out"], focus: "kan_bspline" }
+      ],
+      upblock: [
+        { label: "1. Skip Attn", ids: ["u_skip_in", "u_pix"], focus: "u_pix" },
+        { label: "2. Upsample", ids: ["u_x_in", "u_deconv", "u_align"], focus: "u_deconv" },
+        { label: "3. Concat", ids: ["u_concat"], focus: "u_concat" },
+        { label: "4. Conv ×2", ids: ["u_conv1", "u_conv2", "u_out"], focus: "u_conv1" }
+      ],
+      pixlevel: [
+        { label: "1. Avg Branch", ids: ["p_in", "p_conv_avg", "p_mean"], focus: "p_conv_avg" },
+        { label: "2. Max Branch", ids: ["p_in", "p_conv_max", "p_max"], focus: "p_conv_max" },
+        { label: "3. Sum & Cat", ids: ["p_sum", "p_concat"], focus: "p_concat" },
+        { label: "4. Pixel MLP", ids: ["p_perm1", "p_lin1", "p_lin2", "p_perm2"], focus: "p_lin1" },
+        { label: "5. Gate & Out", ids: ["p_mul", "p_out"], focus: "p_mul" }
+      ]
+    };
+
+    let activeView = "overview";
+    let currentStep = -1;
+    let scale = 1, tx = 0, ty = 0;
+    let dragging = false, startX = 0, startY = 0;
+    const canvasWrap = document.getElementById("canvasWrap");
+
+    function getActiveSvg() { return document.getElementById(`svg-${activeView}`); }
+    function updateTransform() {
+      const vp = getActiveSvg().querySelector(".viewport");
+      if (vp) vp.setAttribute("transform", `translate(${tx}, ${ty}) scale(${scale})`);
+    }
+    function zoomBy(factor) { scale = Math.min(2.8, Math.max(0.45, scale * factor)); updateTransform(); }
+    function resetView() { scale = 1; tx = 0; ty = 0; updateTransform(); }
+
+    function switchView(view) {
+      activeView = view;
+      document.querySelectorAll(".diagram-svg").forEach(el => el.classList.remove("active"));
+      document.getElementById(`svg-${view}`).classList.add("active");
+      document.querySelectorAll(".tab-btn").forEach(el => el.classList.remove("active"));
+      document.getElementById(`tab-${view}`).classList.add("active");
+      clearWalkthrough();
+      resetView();
+      if (view === "bcam") selectNode("b_sim");
+      else if (view === "kgate") selectNode("k_conv");
+      else if (view === "upblock") selectNode("u_pix");
+      else if (view === "pixlevel") selectNode("p_lin1");
+      else selectNode("bcam4");
+    }
+
+    canvasWrap.addEventListener("wheel", (e) => { e.preventDefault(); zoomBy(e.deltaY < 0 ? 1.09 : 0.91); }, { passive: false });
+    canvasWrap.addEventListener("mousedown", (e) => {
+      if (e.target.closest(".node-group") || e.target.closest(".step-pill")) return;
+      dragging = true; startX = e.clientX - tx; startY = e.clientY - ty;
+    });
+    window.addEventListener("mousemove", (e) => {
+      if (!dragging) return;
+      tx = e.clientX - startX; ty = e.clientY - startY; updateTransform();
+    });
+    window.addEventListener("mouseup", () => { dragging = false; });
+
+    function selectNode(id) {
+      getActiveSvg().querySelectorAll(".node-group").forEach(el => {
+        el.classList.remove("active", "dimmed");
+        if (el.dataset.id === id) el.classList.add("active");
+      });
+      renderInspector(id);
+    }
+
+    function renderInspector(id) {
+      const info = NODE_INFO[id];
+      if (!info) return;
+      document.getElementById("insTitle").textContent = info.title;
+      document.getElementById("insTag").textContent = info.tag;
+      document.getElementById("insDesc").textContent = info.desc;
+      document.getElementById("insShape").textContent = info.shape;
+      document.getElementById("insDetail").textContent = info.detail;
+    }
+
+    function applyStep() {
+      const steps = VIEW_STEPS[activeView];
+      if (currentStep < 0) { clearWalkthrough(); return; }
+      const st = steps[currentStep];
+      document.getElementById("stepLabel").textContent = st.label;
+      getActiveSvg().querySelectorAll(".node-group").forEach(el => {
+        const hit = st.ids.includes(el.dataset.id);
+        el.classList.toggle("active", hit);
+        el.classList.toggle("dimmed", !hit);
+      });
+      renderInspector(st.focus);
+    }
+
+    function nextStep() { const steps = VIEW_STEPS[activeView]; currentStep = (currentStep + 1) % steps.length; applyStep(); }
+    function prevStep() { const steps = VIEW_STEPS[activeView]; currentStep = currentStep <= 0 ? steps.length - 1 : currentStep - 1; applyStep(); }
+    function clearWalkthrough() {
+      currentStep = -1;
+      document.getElementById("stepLabel").textContent = "All Blocks";
+      getActiveSvg().querySelectorAll(".node-group").forEach(el => el.classList.remove("active", "dimmed"));
+    }
+    function toggleTheme() { document.body.classList.toggle("dark"); }
+    function exportSvg() {
+      const clone = getActiveSvg().cloneNode(true);
+      clone.querySelector(".viewport").removeAttribute("transform");
+      const data = new XMLSerializer().serializeToString(clone);
+      const blob = new Blob([data], { type: "image/svg+xml;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = `c2seg-${activeView}.svg`; a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function escXml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function exportDrawio() {
+      const svgs = Array.from(document.querySelectorAll("svg.diagram-svg"));
+      const diagrams = svgs.map((svgEl, tabIdx) => {
+        const id = svgEl.id.replace("svg-", "");
+        const tabBtn = document.getElementById(`tab-${id}`);
+        const name = tabBtn ? tabBtn.textContent.trim() : `Page ${tabIdx + 1}`;
+        const cells = ['<mxCell id="0"/>', '<mxCell id="1" parent="0"/>'];
+        let cid = 2;
+
+        svgEl.querySelectorAll(".node-group").forEach(g => {
+          const rect = g.querySelector("rect.node-box");
+          const circle = g.querySelector("circle.node-box");
+          const texts = Array.from(g.querySelectorAll("text")).map(t => t.textContent.trim()).filter(Boolean);
+          const label = texts.join("<br>");
+          if (rect) {
+            const x = rect.getAttribute("x"), y = rect.getAttribute("y");
+            const w = rect.getAttribute("width"), h = rect.getAttribute("height");
+            const fill = rect.getAttribute("fill") || "#ffffff";
+            const stroke = rect.getAttribute("stroke") || "#000000";
+            const sw = rect.getAttribute("stroke-width") || "1.5";
+            const firstTxt = g.querySelector("text");
+            const fc = (firstTxt && firstTxt.getAttribute("fill")) || "#111827";
+            const style = `rounded=1;whiteSpace=wrap;html=1;fillColor=${fill};strokeColor=${stroke};strokeWidth=${sw};fontColor=${fc};fontSize=11;`;
+            cells.push(`<mxCell id="${cid++}" value="${escXml(label)}" style="${style}" vertex="1" parent="1"><mxGeometry x="${x}" y="${y}" width="${w}" height="${h}" as="geometry"/></mxCell>`);
+          } else if (circle) {
+            const cx = parseFloat(circle.getAttribute("cx")), cy = parseFloat(circle.getAttribute("cy")), r = parseFloat(circle.getAttribute("r"));
+            const fill = circle.getAttribute("fill") || "#ffffff";
+            const stroke = circle.getAttribute("stroke") || "#000000";
+            const sw = circle.getAttribute("stroke-width") || "1.5";
+            const firstTxt = g.querySelector("text");
+            const fc = (firstTxt && firstTxt.getAttribute("fill")) || "#111827";
+            const style = `ellipse;whiteSpace=wrap;html=1;fillColor=${fill};strokeColor=${stroke};strokeWidth=${sw};fontColor=${fc};fontSize=12;fontStyle=1;`;
+            cells.push(`<mxCell id="${cid++}" value="${escXml(label)}" style="${style}" vertex="1" parent="1"><mxGeometry x="${cx - r}" y="${cy - r}" width="${r * 2}" height="${r * 2}" as="geometry"/></mxCell>`);
+          }
+        });
+
+        svgEl.querySelectorAll(".viewport > path").forEach(p => {
+          const d = p.getAttribute("d") || "";
+          const nums = (d.match(/-?\d+(?:\.\d+)?/g) || []).map(Number);
+          if (nums.length < 4) return;
+          const pts = [];
+          for (let i = 0; i < nums.length - 1; i += 2) pts.push([nums[i], nums[i + 1]]);
+          const stroke = p.getAttribute("stroke") || "#4b5563";
+          const sw = p.getAttribute("stroke-width") || "1.5";
+          const dashed = p.getAttribute("stroke-dasharray") ? "dashed=1;" : "";
+          const style = `edgeStyle=orthogonalEdgeStyle;rounded=0;${dashed}strokeColor=${stroke};strokeWidth=${sw};endArrow=classic;`;
+          const src = `<mxPoint x="${pts[0][0]}" y="${pts[0][1]}" as="sourcePoint"/>`;
+          const tgt = `<mxPoint x="${pts[pts.length - 1][0]}" y="${pts[pts.length - 1][1]}" as="targetPoint"/>`;
+          const mids = pts.slice(1, -1).map(pt => `<mxPoint x="${pt[0]}" y="${pt[1]}"/>`).join("");
+          const arr = mids ? `<Array as="points">${mids}</Array>` : "";
+          cells.push(`<mxCell id="${cid++}" style="${style}" edge="1" parent="1"><mxGeometry relative="1" as="geometry">${src}${tgt}${arr}</mxGeometry></mxCell>`);
+        });
+
+        return `<diagram id="${escXml(id)}" name="${escXml(name)}"><mxGraphModel dx="1480" dy="760" grid="1" gridSize="10" page="1" pageWidth="1480" pageHeight="760"><root>${cells.join("")}</root></mxGraphModel></diagram>`;
+      });
+
+      const xml = `<mxfile host="app.diagrams.net" type="device">${diagrams.join("")}</mxfile>`;
+      const blob = new Blob([xml], { type: "application/xml;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = "c2seg-architecture.drawio"; a.click();
+      URL.revokeObjectURL(url);
+    }
+  </script>
+</body>
+</html>

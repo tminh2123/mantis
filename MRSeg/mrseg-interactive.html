@@ -1,0 +1,2650 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MRSeg Paper-Style Interactive Architecture</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --panel: #ffffff;
+      --panel-2: #f3f4f6;
+      --border: #cbd5e1;
+      --text: #111827;
+      --muted: #1f2937;
+      --accent: #1d6144;
+      --accent-soft: rgba(46, 125, 91, 0.12);
+      --highlight: #f59e0b;
+      --code-bg: #111827;
+      --code-text: #e2e8f0;
+    }
+    body.dark {
+      --bg: #0b0f17;
+      --panel: #131926;
+      --panel-2: #1c2436;
+      --border: #2b364d;
+      --text: #e2e8f0;
+      --muted: #cbd5e1;
+      --accent: #2dd4bf;
+      --accent-soft: rgba(45, 212, 191, 0.14);
+      --highlight: #fbbf24;
+      --code-bg: #090d14;
+      --code-text: #cbd5e1;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 9px 16px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .title-wrap h1 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+    }
+    .tabs {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--panel-2);
+      padding: 4px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+    .tab-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      padding: 5px 11px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      background: var(--accent);
+      color: #052623;
+    }
+    .toolbar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    button {
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      cursor: pointer;
+      transition: 0.15s ease;
+    }
+    button:hover { border-color: var(--accent); }
+    button.primary {
+      background: var(--accent);
+      color: #052623;
+      border-color: var(--accent);
+    }
+    .main {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1fr 340px;
+      min-height: 0;
+    }
+    @media (max-width: 980px) {
+      .main {
+        grid-template-columns: 1fr;
+        grid-template-rows: 58vh 1fr;
+      }
+      .inspector { border-left: none !important; border-top: 1px solid var(--border); }
+    }
+    .canvas-wrap {
+      position: relative;
+      overflow: hidden;
+      background: var(--bg);
+      cursor: grab;
+      user-select: none;
+    }
+    .canvas-wrap:active { cursor: grabbing; }
+    .canvas-hint {
+      position: absolute;
+      bottom: 12px;
+      left: 12px;
+      font-size: 11.5px;
+      color: var(--muted);
+      background: var(--panel);
+      border: 1px solid var(--border);
+      padding: 5px 10px;
+      border-radius: 6px;
+      pointer-events: none;
+      opacity: 0.92;
+    }
+    .step-pill {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      padding: 6px 10px;
+      border-radius: 8px;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.08);
+      z-index: 2;
+    }
+    .step-label {
+      font-size: 12px;
+      font-weight: 600;
+      min-width: 96px;
+      text-align: center;
+    }
+    svg.diagram-svg {
+      width: 100%;
+      height: 100%;
+      display: none;
+    }
+    svg.diagram-svg.active { display: block; }
+    .node-group {
+      cursor: pointer;
+      transition: opacity 0.2s ease, filter 0.2s ease;
+    }
+    .node-group:hover .node-box {
+      stroke-width: 2.5 !important;
+      filter: drop-shadow(0 3px 8px rgba(13, 148, 136, 0.25));
+    }
+    .node-group.active .node-box {
+      stroke: var(--highlight) !important;
+      stroke-width: 2.8 !important;
+      filter: drop-shadow(0 0 10px rgba(245, 158, 11, 0.45));
+    }
+    .node-group.dimmed { opacity: 0.28; }
+    .inspector {
+      background: var(--panel);
+      border-left: 1px solid var(--border);
+      padding: 16px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .ins-header h2 {
+      margin: 0 0 4px 0;
+      font-size: 16px;
+    }
+    .ins-tag {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--accent);
+    }
+    .card {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+    .card-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    .card p {
+      margin: 0;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    .mono-block {
+      font-family: "SF Mono", Menlo, monospace;
+      font-size: 12px;
+      line-height: 1.55;
+      background: var(--code-bg);
+      color: var(--code-text);
+      padding: 9px 10px;
+      border-radius: 6px;
+      white-space: pre-wrap;
+      margin: 0;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="title-wrap">
+      <h1>MRSeg Architecture</h1>
+      <div class="tabs">
+        <button class="tab-btn active" id="tab-overview" onclick="switchView('overview')">1. Overall Pipeline</button>
+        <button class="tab-btn" id="tab-med_adapter" onclick="switchView('med_adapter')">2. MedImage &amp; LoRA</button>
+        <button class="tab-btn" id="tab-routing" onclick="switchView('routing')">3. Router &amp; PairAdapter</button>
+        <button class="tab-btn" id="tab-region_bridge" onclick="switchView('region_bridge')">4. RegionBridge &amp; Refine</button>
+        <button class="tab-btn" id="tab-decoder" onclick="switchView('decoder')">5. Decoder &amp; GatedFuse</button>
+      </div>
+    </div>
+    <div class="toolbar">
+      <button onclick="zoomBy(1.18)">Zoom +</button>
+      <button onclick="zoomBy(0.85)">Zoom −</button>
+      <button onclick="resetView()">Reset View</button>
+      <button onclick="clearWalkthrough()">Show All</button>
+      <button onclick="toggleTheme()">Light / Dark</button>
+      <button class="primary" onclick="exportSvg()">Export SVG</button>
+      <button class="primary" onclick="exportDrawio()">Export Draw.io</button>
+    </div>
+  </header>
+
+  <div class="main">
+    <div class="canvas-wrap" id="canvasWrap">
+      <div class="step-pill">
+        <button onclick="prevStep()">◀ Prev</button>
+        <span class="step-label" id="stepLabel">All Blocks</span>
+        <button class="primary" onclick="nextStep()">Next ▶</button>
+      </div>
+
+      <!-- ==================== VIEW 1: OVERALL PIPELINE ==================== -->
+      <svg id="svg-overview" class="diagram-svg active" viewBox="0 0 1440 760" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#4b5563"/>
+          </marker>
+          <marker id="arr-b" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#24558a"/>
+          </marker>
+          <marker id="arr-p" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#523382"/>
+          </marker>
+          <marker id="arr-t" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#1d6144"/>
+          </marker>
+          <marker id="arr-g" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#966316"/>
+          </marker>
+        </defs>
+        <g class="viewport">
+          <rect x="24" y="48" width="1392" height="462" rx="12" fill="rgba(148,163,184,0.05)" stroke="#4b5563" stroke-width="1.2"/>
+          <text x="40" y="70" font-size="11.5" font-weight="700" letter-spacing="0.06em" fill="#4b5563">MRSEG OVERALL ARCHITECTURE (Shape: B×C×H×W / B×L×768)</text>
+          <path d="M 156 178 L 196 178" fill="none" stroke="#24558a" stroke-width="1.8" marker-end="url(#arr-b)"/>
+          <path d="M 346 200 L 392 200 L 392 246 L 430 246" fill="none" stroke="#24558a" stroke-width="1.8" marker-end="url(#arr-b)"/>
+          <path d="M 346 152 L 376 152 L 376 102 L 1226 102 L 1226 198" fill="none" stroke="#24558a" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#arr-b)"/>
+          <path d="M 346 140 L 362 140 L 362 82 L 1254 82 L 1254 198" fill="none" stroke="#24558a" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#arr-b)"/>
+          <path d="M 156 424 L 430 424" fill="none" stroke="#523382" stroke-width="1.8" marker-end="url(#arr-p)"/>
+          <path d="M 590 224 L 620 224 L 620 122 L 1198 122 L 1198 198" fill="none" stroke="#24558a" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#arr-b)"/>
+          <path d="M 590 244 L 636 244 L 636 142 L 1174 142 L 1174 198" fill="none" stroke="#24558a" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#arr-b)"/>
+          <path d="M 590 266 L 790 266" fill="none" stroke="#24558a" stroke-width="1.7" marker-end="url(#arr-b)"/>
+          <path d="M 590 286 L 620 286 L 620 348 L 650 348" fill="none" stroke="#24558a" stroke-width="1.7" marker-end="url(#arr-b)"/>
+          <path d="M 590 280 L 790 280" fill="none" stroke="#24558a" stroke-width="1.7" marker-end="url(#arr-b)"/>
+          <path d="M 590 424 L 710 424 L 710 386" fill="none" stroke="#523382" stroke-width="1.6" marker-end="url(#arr-p)"/>
+          <path d="M 590 424 L 860 424 L 860 314" fill="none" stroke="#523382" stroke-width="1.6" marker-end="url(#arr-p)"/>
+          <path d="M 760 348 L 826 348 L 826 314" fill="none" stroke="#966316" stroke-width="1.7" marker-end="url(#arr-g)"/>
+          <path d="M 930 250 L 960 250 L 960 214 L 990 214" fill="none" stroke="#1d6144" stroke-width="1.7" marker-end="url(#arr-t)"/>
+          <path d="M 930 272 L 960 272 L 960 312 L 990 312" fill="none" stroke="#1d6144" stroke-width="1.7" marker-end="url(#arr-t)"/>
+          <path d="M 930 294 L 948 294 L 948 376 L 1060 376 L 1060 348" fill="none" stroke="#523382" stroke-width="1.5" marker-end="url(#arr-p)"/>
+          <path d="M 948 294 L 976 294 L 976 264 L 1060 264 L 1060 250" fill="none" stroke="#523382" stroke-width="1.5" marker-end="url(#arr-p)"/>
+          <path d="M 1130 214 L 1142 214 L 1142 232 L 1166 232" fill="none" stroke="#1d6144" stroke-width="1.7" marker-end="url(#arr-t)"/>
+          <path d="M 1130 312 L 1142 312 L 1142 264 L 1166 264" fill="none" stroke="#1d6144" stroke-width="1.7" marker-end="url(#arr-t)"/>
+          <path d="M 1306 248 L 1328 248 L 1328 360" fill="none" stroke="#4b5563" stroke-width="1.8" marker-end="url(#arr)"/>
+          <text x="740" y="76" text-anchor="middle" font-size="10" font-family="monospace" fill="#24558a">skip2: B×16×H×W</text>
+          <text x="740" y="96" text-anchor="middle" font-size="10" font-family="monospace" fill="#24558a">skip1: B×32×H/2×W/2</text>
+          <text x="880" y="116" text-anchor="middle" font-size="10" font-family="monospace" fill="#24558a">f1: B×96×H/4×W/4</text>
+          <text x="880" y="136" text-anchor="middle" font-size="10" font-family="monospace" fill="#24558a">f2: B×192×H/8×W/8</text>
+          <text x="740" y="440" text-anchor="middle" font-size="10" font-family="monospace" fill="#523382">z_text: B×L×768 (L=24)</text>
+          <g class="node-group" data-id="ov_img" onclick="selectNode('ov_img')">
+            <rect class="node-box" x="44" y="144" width="112" height="68" rx="8" fill="#f3f4f6" stroke="#4b5563" stroke-width="1.6"/>
+            <text x="100.0" y="166.4" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">Input Image</text>
+            <text x="100.0" y="184.1" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#1f2937">B×1×H×W</text>
+            <text x="100.0" y="199.8" text-anchor="middle" font-size="10.5" fill="#1f2937">(or B×3×H×W)</text>
+          </g>
+          <g class="node-group" data-id="ov_med" onclick="selectNode('ov_med')" ondblclick="switchView('med_adapter')">
+            <rect class="node-box" x="196" y="130" width="150" height="96" rx="8" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/>
+            <text x="271.0" y="161.7" text-anchor="middle" font-size="12" font-weight="700" fill="#0d223b">MedImageAdapter</text>
+            <text x="271.0" y="186.6" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#163252">I3: B×3×H×W</text>
+            <text x="271.0" y="208.7" text-anchor="middle" font-size="10.5" fill="#163252">skip1, skip2 (dbl-click)</text>
+          </g>
+          <g class="node-group" data-id="ov_vis" onclick="selectNode('ov_vis')" ondblclick="switchView('med_adapter')">
+            <rect class="node-box" x="430" y="206" width="160" height="110" rx="8" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/>
+            <text x="510.0" y="242.3" text-anchor="middle" font-size="12" font-weight="700" fill="#0d223b">ConvNeXtWithLoRA</text>
+            <text x="510.0" y="270.9" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#163252">f1..f4 Multi-Scale</text>
+            <text x="510.0" y="296.2" text-anchor="middle" font-size="10.5" fill="#163252">LoRA+DW on Stg 2,3</text>
+          </g>
+          <g class="node-group" data-id="ov_txt_in" onclick="selectNode('ov_txt_in')">
+            <rect class="node-box" x="44" y="392" width="112" height="64" rx="8" fill="#f3f4f6" stroke="#4b5563" stroke-width="1.6"/>
+            <text x="100.0" y="413.1" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">Clinical Text</text>
+            <text x="100.0" y="429.8" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#1f2937">B Strings</text>
+            <text x="100.0" y="444.5" text-anchor="middle" font-size="10.5" fill="#1f2937">max_len = 24</text>
+          </g>
+          <g class="node-group" data-id="ov_txt_enc" onclick="selectNode('ov_txt_enc')" ondblclick="switchView('med_adapter')">
+            <rect class="node-box" x="430" y="392" width="160" height="64" rx="8" fill="#ede4f7" stroke="#523382" stroke-width="1.6"/>
+            <text x="510.0" y="413.1" text-anchor="middle" font-size="12" font-weight="700" fill="#241042">PubMedBERT+LoRA</text>
+            <text x="510.0" y="429.8" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#351c59">B×L×768</text>
+            <text x="510.0" y="444.5" text-anchor="middle" font-size="10.5" fill="#351c59">LoRA Q,V last 4L</text>
+          </g>
+          <g class="node-group" data-id="ov_router" onclick="selectNode('ov_router')" ondblclick="switchView('routing')">
+            <rect class="node-box" x="650" y="320" width="110" height="66" rx="8" fill="#f9eed2" stroke="#966316" stroke-width="1.6"/>
+            <text x="705.0" y="341.8" text-anchor="middle" font-size="12" font-weight="700" fill="#3b2403">Router</text>
+            <text x="705.0" y="358.9" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#543606">Top-K=2 (M=4)</text>
+            <text x="705.0" y="374.1" text-anchor="middle" font-size="10.5" fill="#543606">α: B×4</text>
+          </g>
+          <g class="node-group" data-id="ov_pair" onclick="selectNode('ov_pair')" ondblclick="switchView('routing')">
+            <rect class="node-box" x="790" y="228" width="140" height="86" rx="8" fill="#f9eed2" stroke="#966316" stroke-width="1.6"/>
+            <text x="860.0" y="256.4" text-anchor="middle" font-size="12" font-weight="700" fill="#3b2403">PairAdapter</text>
+            <text x="860.0" y="278.7" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#543606">M=4 Low-Rank</text>
+            <text x="860.0" y="298.5" text-anchor="middle" font-size="10.5" fill="#543606">f3', f4', t'</text>
+          </g>
+          <g class="node-group" data-id="ov_rb3" onclick="selectNode('ov_rb3')" ondblclick="switchView('region_bridge')">
+            <rect class="node-box" x="990" y="178" width="140" height="72" rx="8" fill="#dff0e8" stroke="#1d6144" stroke-width="1.6"/>
+            <text x="1060.0" y="201.8" text-anchor="middle" font-size="12" font-weight="700" fill="#092b1c">RegionBridge (f3)</text>
+            <text x="1060.0" y="220.5" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#12402b">R=12, D=192</text>
+            <text x="1060.0" y="237.0" text-anchor="middle" font-size="10.5" fill="#12402b">f3'': B×384×H/16×W/16</text>
+          </g>
+          <g class="node-group" data-id="ov_rb4" onclick="selectNode('ov_rb4')" ondblclick="switchView('region_bridge')">
+            <rect class="node-box" x="990" y="276" width="140" height="72" rx="8" fill="#dff0e8" stroke="#1d6144" stroke-width="1.6"/>
+            <text x="1060.0" y="299.8" text-anchor="middle" font-size="12" font-weight="700" fill="#092b1c">RegionBridge (f4)</text>
+            <text x="1060.0" y="318.5" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#12402b">R=6, D=192</text>
+            <text x="1060.0" y="335.0" text-anchor="middle" font-size="10.5" fill="#12402b">f4'': B×768×H/32×W/32</text>
+          </g>
+          <g class="node-group" data-id="ov_dec" onclick="selectNode('ov_dec')" ondblclick="switchView('decoder')">
+            <rect class="node-box" x="1166" y="198" width="140" height="100" rx="8" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/>
+            <text x="1236.0" y="231.0" text-anchor="middle" font-size="12" font-weight="700" fill="#0d223b">MRSegDecoder</text>
+            <text x="1236.0" y="257.0" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#163252">5-Stage GatedFuse</text>
+            <text x="1236.0" y="280.0" text-anchor="middle" font-size="10.5" fill="#163252">Coarse + Detail Head</text>
+          </g>
+          <g class="node-group" data-id="ov_out" onclick="selectNode('ov_out')">
+            <rect class="node-box" x="1258" y="360" width="140" height="68" rx="8" fill="#0f172a" stroke="#1e293b" stroke-width="1.6"/>
+            <text x="1328.0" y="382.4" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">Pred Logits</text>
+            <text x="1328.0" y="400.1" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#cbd5e1">B×1×H×W</text>
+            <text x="1328.0" y="415.8" text-anchor="middle" font-size="10.5" fill="#cbd5e1">Raw Mask Logits</text>
+          </g>
+          <rect x="24" y="532" width="1392" height="196" rx="12" fill="rgba(148,163,184,0.03)" stroke="#4b5563" stroke-width="1.2" stroke-dasharray="6 4"/>
+          <text x="40" y="554" font-size="11.5" font-weight="700" letter-spacing="0.06em" fill="#4b5563">COMPOSITE MODULES (Double-Click Any Card or Block Above to Open Atomic Tab)</text>
+          <g class="node-group" data-id="ov_card_med" onclick="selectNode('ov_card_med')" ondblclick="switchView('med_adapter')">
+            <rect class="node-box" x="48" y="574" width="316" height="128" rx="8" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/>
+            <text x="206.0" y="616.2" text-anchor="middle" font-size="13" font-weight="700" fill="#0d223b">2. MedImage &amp; LoRA</text>
+            <text x="206.0" y="649.5" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#163252">Grayscale→RGB + Stem Skips</text>
+            <text x="206.0" y="679.0" text-anchor="middle" font-size="10.5" fill="#163252">ConvNeXt LoRA+DW &amp; BERT LoRA</text>
+          </g>
+          <g class="node-group" data-id="ov_card_route" onclick="selectNode('ov_card_route')" ondblclick="switchView('routing')">
+            <rect class="node-box" x="392" y="574" width="316" height="128" rx="8" fill="#f9eed2" stroke="#966316" stroke-width="1.6"/>
+            <text x="550.0" y="616.2" text-anchor="middle" font-size="13" font-weight="700" fill="#3b2403">3. Router &amp; PairAdapter</text>
+            <text x="550.0" y="649.5" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#543606">Sparse Top-K=2 Gate (M=4)</text>
+            <text x="550.0" y="679.0" text-anchor="middle" font-size="10.5" fill="#543606">Joint Visual+Text Low-Rank Banks</text>
+          </g>
+          <g class="node-group" data-id="ov_card_rb" onclick="selectNode('ov_card_rb')" ondblclick="switchView('region_bridge')">
+            <rect class="node-box" x="736" y="574" width="316" height="128" rx="8" fill="#dff0e8" stroke="#1d6144" stroke-width="1.6"/>
+            <text x="894.0" y="616.2" text-anchor="middle" font-size="13" font-weight="700" fill="#092b1c">4. RegionBridge &amp; Refine</text>
+            <text x="894.0" y="649.5" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#12402b">R=12 / R=6 Spatial Regions</text>
+            <text x="894.0" y="679.0" text-anchor="middle" font-size="10.5" fill="#12402b">Self-Attn + Cross-Attn + FFN ×2</text>
+          </g>
+          <g class="node-group" data-id="ov_card_dec" onclick="selectNode('ov_card_dec')" ondblclick="switchView('decoder')">
+            <rect class="node-box" x="1080" y="574" width="316" height="128" rx="8" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/>
+            <text x="1238.0" y="616.2" text-anchor="middle" font-size="13" font-weight="700" fill="#0d223b">5. Decoder &amp; GatedFuse</text>
+            <text x="1238.0" y="649.5" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#163252">5× Bilinear 2× + Gated Skip</text>
+            <text x="1238.0" y="679.0" text-anchor="middle" font-size="10.5" fill="#163252">Coarse 1×1 + Detail DW3×3 Head</text>
+          </g>
+        </g>
+      </svg>
+
+      <!-- ==================== VIEW 2: MEDIMAGE & LORA ==================== -->
+      <svg id="svg-med_adapter" class="diagram-svg" viewBox="0 0 1440 780" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#4b5563"/>
+          </marker>
+          <marker id="arr-b" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#24558a"/>
+          </marker>
+          <marker id="arr-p" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#523382"/>
+          </marker>
+          <marker id="arr-t" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#1d6144"/>
+          </marker>
+          <marker id="arr-g" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#966316"/>
+          </marker>
+        </defs>
+        <g class="viewport">
+          <rect x="24" y="36" width="1392" height="336" rx="12" fill="rgba(148,163,184,0.04)" stroke="#24558a" stroke-width="1.2" stroke-dasharray="6 4"/>
+          <text x="40" y="58" font-size="11.5" font-weight="700" letter-spacing="0.06em" fill="#24558a">MEDIMAGE ADAPTER (Grayscale B×1×H×W → I3, skip1, skip2)</text>
+          <path d="M 156 180 L 196 180 L 196 114 L 236 114" fill="none" stroke="#24558a" stroke-width="1.6" marker-end="url(#arr-b)"/>
+          <path d="M 156 196 L 196 196 L 196 224 L 236 224" fill="none" stroke="#24558a" stroke-width="1.6" marker-end="url(#arr-b)"/>
+          <path d="M 366 224 L 396 224" fill="none" stroke="#24558a" stroke-width="1.6" marker-end="url(#arr-b)"/>
+          <path d="M 536 224 L 566 224" fill="none" stroke="#24558a" stroke-width="1.6" marker-end="url(#arr-b)"/>
+          <path d="M 726 224 L 756 224" fill="none" stroke="#24558a" stroke-width="1.6" marker-end="url(#arr-b)"/>
+          <path d="M 376 114 L 924 114 L 924 152" fill="none" stroke="#24558a" stroke-width="1.6" marker-end="url(#arr-b)"/>
+          <path d="M 886 224 L 924 224 L 924 188" fill="none" stroke="#966316" stroke-width="1.6" marker-end="url(#arr-g)"/>
+          <path d="M 942 170 L 982 170" fill="none" stroke="#24558a" stroke-width="1.8" marker-end="url(#arr-b)"/>
+          <path d="M 1102 154 L 1134 154 L 1134 112 L 1166 112" fill="none" stroke="#24558a" stroke-width="1.6" marker-end="url(#arr-b)"/>
+          <path d="M 1102 186 L 1134 186 L 1134 240 L 1166 240" fill="none" stroke="#24558a" stroke-width="1.6" marker-end="url(#arr-b)"/>
+          <path d="M 1336 112 L 1358 112" fill="none" stroke="#24558a" stroke-width="1.5"/>
+          <path d="M 1336 240 L 1358 240" fill="none" stroke="#24558a" stroke-width="1.5"/>
+          <g class="node-group" data-id="ma_in" onclick="selectNode('ma_in')">
+            <rect class="node-box" x="44" y="154" width="112" height="64" rx="8" fill="#f3f4f6" stroke="#4b5563" stroke-width="1.6"/>
+            <text x="100.0" y="182.2" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">Grayscale In</text>
+            <text x="100.0" y="201.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#1f2937">B×1×H×W</text>
+          </g>
+          <g class="node-group" data-id="ma_rep" onclick="selectNode('ma_rep')">
+            <rect class="node-box" x="236" y="86" width="140" height="56" rx="8" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/>
+            <text x="306.0" y="110.6" text-anchor="middle" font-size="12" font-weight="700" fill="#0d223b">Repeat 3×</text>
+            <text x="306.0" y="127.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#163252">B×3×H×W</text>
+          </g>
+          <g class="node-group" data-id="ma_c1" onclick="selectNode('ma_c1')">
+            <rect class="node-box" x="236" y="196" width="130" height="56" rx="8" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/>
+            <text x="301.0" y="220.6" text-anchor="middle" font-size="12" font-weight="700" fill="#0d223b">Conv 1×1</text>
+            <text x="301.0" y="237.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#163252">1→64, B×64×H×W</text>
+          </g>
+          <g class="node-group" data-id="ma_dw" onclick="selectNode('ma_dw')">
+            <rect class="node-box" x="396" y="196" width="140" height="56" rx="8" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/>
+            <text x="466.0" y="220.6" text-anchor="middle" font-size="12" font-weight="700" fill="#0d223b">DW Conv 3×3</text>
+            <text x="466.0" y="237.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#163252">g=64, B×64×H×W</text>
+          </g>
+          <g class="node-group" data-id="ma_gn" onclick="selectNode('ma_gn')">
+            <rect class="node-box" x="566" y="196" width="160" height="56" rx="8" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/>
+            <text x="646.0" y="220.6" text-anchor="middle" font-size="12" font-weight="700" fill="#0d223b">GroupNorm + GELU</text>
+            <text x="646.0" y="237.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#163252">GN(1,64), B×64×H×W</text>
+          </g>
+          <g class="node-group" data-id="ma_c2" onclick="selectNode('ma_c2')">
+            <rect class="node-box" x="756" y="196" width="130" height="56" rx="8" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/>
+            <text x="821.0" y="220.6" text-anchor="middle" font-size="12" font-weight="700" fill="#0d223b">Conv 1×1 (Zero)</text>
+            <text x="821.0" y="237.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#163252">64→3, B×3×H×W</text>
+          </g>
+          <g class="node-group" data-id="ma_add" onclick="selectNode('ma_add')">
+            <circle class="node-box" cx="924" cy="170" r="18" fill="#f9eed2" stroke="#966316" stroke-width="1.6"/>
+            <text x="924" y="175" text-anchor="middle" font-size="14" font-weight="700" fill="#3b2403">+</text>
+          </g>
+          <g class="node-group" data-id="ma_i3" onclick="selectNode('ma_i3')">
+            <rect class="node-box" x="982" y="142" width="120" height="56" rx="8" fill="#0f172a" stroke="#1e293b" stroke-width="1.6"/>
+            <text x="1042.0" y="166.6" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">I3 Output</text>
+            <text x="1042.0" y="183.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#cbd5e1">B×3×H×W</text>
+          </g>
+          <g class="node-group" data-id="ma_stem1" onclick="selectNode('ma_stem1')">
+            <rect class="node-box" x="1166" y="80" width="170" height="64" rx="8" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/>
+            <text x="1251.0" y="101.1" text-anchor="middle" font-size="12" font-weight="700" fill="#0d223b">Stem Half (skip1)</text>
+            <text x="1251.0" y="117.8" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#163252">Conv3×3 s=2 + GN + GELU</text>
+            <text x="1251.0" y="132.5" text-anchor="middle" font-size="10.5" fill="#163252">B×32×H/2×W/2</text>
+          </g>
+          <g class="node-group" data-id="ma_stem2" onclick="selectNode('ma_stem2')">
+            <rect class="node-box" x="1166" y="208" width="170" height="64" rx="8" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/>
+            <text x="1251.0" y="229.1" text-anchor="middle" font-size="12" font-weight="700" fill="#0d223b">Stem Full (skip2)</text>
+            <text x="1251.0" y="245.8" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#163252">Conv3×3 s=1 + GN + GELU</text>
+            <text x="1251.0" y="260.5" text-anchor="middle" font-size="10.5" fill="#163252">B×16×H×W</text>
+          </g>
+          <rect x="24" y="396" width="780" height="354" rx="12" fill="rgba(148,163,184,0.04)" stroke="#1d6144" stroke-width="1.2" stroke-dasharray="6 4"/>
+          <text x="40" y="418" font-size="11.5" font-weight="700" letter-spacing="0.06em" fill="#1d6144">CONVNEXT LoRA + DW3×3 (Stages 2 &amp; 3 pwconv1/pwconv2, Channel-Last B×H'×W'×C)</text>
+          <path d="M 144 560 L 184 560 L 184 494 L 244 494" fill="none" stroke="#24558a" stroke-width="1.6" marker-end="url(#arr-b)"/>
+          <path d="M 144 576 L 184 576 L 184 624 L 206 624" fill="none" stroke="#1d6144" stroke-width="1.6" marker-end="url(#arr-t)"/>
+          <path d="M 326 624 L 350 624" fill="none" stroke="#1d6144" stroke-width="1.6" marker-end="url(#arr-t)"/>
+          <path d="M 490 624 L 514 624" fill="none" stroke="#1d6144" stroke-width="1.6" marker-end="url(#arr-t)"/>
+          <path d="M 624 624 L 648 624" fill="none" stroke="#966316" stroke-width="1.6" marker-end="url(#arr-g)"/>
+          <path d="M 424 494 L 746 494 L 746 542" fill="none" stroke="#24558a" stroke-width="1.6" marker-end="url(#arr-b)"/>
+          <path d="M 718 624 L 746 624 L 746 578" fill="none" stroke="#966316" stroke-width="1.6" marker-end="url(#arr-g)"/>
+          <g class="node-group" data-id="lv_in" onclick="selectNode('lv_in')">
+            <rect class="node-box" x="42" y="536" width="102" height="60" rx="8" fill="#f3f4f6" stroke="#4b5563" stroke-width="1.6"/>
+            <text x="93.0" y="562.4" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">pwconv In</text>
+            <text x="93.0" y="580.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#1f2937">B×H'×W'×C_in</text>
+          </g>
+          <g class="node-group" data-id="lv_orig" onclick="selectNode('lv_orig')">
+            <rect class="node-box" x="244" y="464" width="180" height="60" rx="8" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/>
+            <text x="334.0" y="490.4" text-anchor="middle" font-size="12" font-weight="700" fill="#0d223b">Frozen Linear</text>
+            <text x="334.0" y="508.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#163252">C_in → C_out</text>
+          </g>
+          <g class="node-group" data-id="lv_a" onclick="selectNode('lv_a')">
+            <rect class="node-box" x="206" y="594" width="120" height="60" rx="8" fill="#dff0e8" stroke="#1d6144" stroke-width="1.6"/>
+            <text x="266.0" y="620.4" text-anchor="middle" font-size="12" font-weight="700" fill="#092b1c">Linear A + Drop</text>
+            <text x="266.0" y="638.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#12402b">C_in → r=8</text>
+          </g>
+          <g class="node-group" data-id="lv_dw" onclick="selectNode('lv_dw')">
+            <rect class="node-box" x="350" y="594" width="140" height="60" rx="8" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/>
+            <text x="420.0" y="620.4" text-anchor="middle" font-size="12" font-weight="700" fill="#0d223b">Permute + DW3×3</text>
+            <text x="420.0" y="638.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#163252">B×r×H'×W' → NHWC</text>
+          </g>
+          <g class="node-group" data-id="lv_b" onclick="selectNode('lv_b')">
+            <rect class="node-box" x="514" y="594" width="110" height="60" rx="8" fill="#dff0e8" stroke="#1d6144" stroke-width="1.6"/>
+            <text x="569.0" y="620.4" text-anchor="middle" font-size="12" font-weight="700" fill="#092b1c">Linear B (Zero)</text>
+            <text x="569.0" y="638.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#12402b">r=8 → C_out</text>
+          </g>
+          <g class="node-group" data-id="lv_sc" onclick="selectNode('lv_sc')">
+            <rect class="node-box" x="648" y="598" width="70" height="52" rx="8" fill="#f9eed2" stroke="#966316" stroke-width="1.6"/>
+            <text x="683.0" y="620.9" text-anchor="middle" font-size="12" font-weight="700" fill="#3b2403">×(η/r)</text>
+            <text x="683.0" y="636.5" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#543606">scale=2</text>
+          </g>
+          <g class="node-group" data-id="lv_add" onclick="selectNode('lv_add')">
+            <circle class="node-box" cx="746" cy="560" r="18" fill="#f9eed2" stroke="#966316" stroke-width="1.6"/>
+            <text x="746" y="565" text-anchor="middle" font-size="14" font-weight="700" fill="#3b2403">+</text>
+          </g>
+          <rect x="828" y="396" width="588" height="354" rx="12" fill="rgba(148,163,184,0.04)" stroke="#523382" stroke-width="1.2" stroke-dasharray="6 4"/>
+          <text x="844" y="418" font-size="11.5" font-weight="700" letter-spacing="0.06em" fill="#523382">PUBMEDBERT LoRA (Last 4 Layers Q &amp; V, B×L×768)</text>
+          <path d="M 944 560 L 976 560 L 976 494 L 1016 494" fill="none" stroke="#523382" stroke-width="1.6" marker-end="url(#arr-p)"/>
+          <path d="M 944 576 L 976 576 L 976 624 L 998 624" fill="none" stroke="#1d6144" stroke-width="1.6" marker-end="url(#arr-t)"/>
+          <path d="M 1118 624 L 1142 624" fill="none" stroke="#1d6144" stroke-width="1.6" marker-end="url(#arr-t)"/>
+          <path d="M 1252 624 L 1276 624" fill="none" stroke="#966316" stroke-width="1.6" marker-end="url(#arr-g)"/>
+          <path d="M 1196 494 L 1374 494 L 1374 542" fill="none" stroke="#523382" stroke-width="1.6" marker-end="url(#arr-p)"/>
+          <path d="M 1346 624 L 1374 624 L 1374 578" fill="none" stroke="#966316" stroke-width="1.6" marker-end="url(#arr-g)"/>
+          <g class="node-group" data-id="lt_in" onclick="selectNode('lt_in')">
+            <rect class="node-box" x="846" y="536" width="98" height="60" rx="8" fill="#f3f4f6" stroke="#4b5563" stroke-width="1.6"/>
+            <text x="895.0" y="562.4" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">Q / V In</text>
+            <text x="895.0" y="580.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#1f2937">B×L×768</text>
+          </g>
+          <g class="node-group" data-id="lt_orig" onclick="selectNode('lt_orig')">
+            <rect class="node-box" x="1016" y="464" width="180" height="60" rx="8" fill="#ede4f7" stroke="#523382" stroke-width="1.6"/>
+            <text x="1106.0" y="490.4" text-anchor="middle" font-size="12" font-weight="700" fill="#241042">Frozen Linear</text>
+            <text x="1106.0" y="508.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#351c59">768 → 768</text>
+          </g>
+          <g class="node-group" data-id="lt_a" onclick="selectNode('lt_a')">
+            <rect class="node-box" x="998" y="594" width="120" height="60" rx="8" fill="#dff0e8" stroke="#1d6144" stroke-width="1.6"/>
+            <text x="1058.0" y="620.4" text-anchor="middle" font-size="12" font-weight="700" fill="#092b1c">Linear A + Drop</text>
+            <text x="1058.0" y="638.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#12402b">768 → r=8</text>
+          </g>
+          <g class="node-group" data-id="lt_b" onclick="selectNode('lt_b')">
+            <rect class="node-box" x="1142" y="594" width="110" height="60" rx="8" fill="#dff0e8" stroke="#1d6144" stroke-width="1.6"/>
+            <text x="1197.0" y="620.4" text-anchor="middle" font-size="12" font-weight="700" fill="#092b1c">Linear B (Zero)</text>
+            <text x="1197.0" y="638.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#12402b">r=8 → 768</text>
+          </g>
+          <g class="node-group" data-id="lt_sc" onclick="selectNode('lt_sc')">
+            <rect class="node-box" x="1276" y="598" width="70" height="52" rx="8" fill="#f9eed2" stroke="#966316" stroke-width="1.6"/>
+            <text x="1311.0" y="620.9" text-anchor="middle" font-size="12" font-weight="700" fill="#3b2403">×(η/r)</text>
+            <text x="1311.0" y="636.5" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#543606">scale=2</text>
+          </g>
+          <g class="node-group" data-id="lt_add" onclick="selectNode('lt_add')">
+            <circle class="node-box" cx="1374" cy="560" r="18" fill="#f9eed2" stroke="#966316" stroke-width="1.6"/>
+            <text x="1374" y="565" text-anchor="middle" font-size="14" font-weight="700" fill="#3b2403">+</text>
+          </g>
+        </g>
+      </svg>
+
+      <!-- ==================== VIEW 3: ROUTER & PAIRADAPTER ==================== -->
+      <svg id="svg-routing" class="diagram-svg" viewBox="0 0 1440 780" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#4b5563"/>
+          </marker>
+          <marker id="arr-b" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#24558a"/>
+          </marker>
+          <marker id="arr-p" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#523382"/>
+          </marker>
+          <marker id="arr-t" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#1d6144"/>
+          </marker>
+          <marker id="arr-g" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#966316"/>
+          </marker>
+        </defs>
+        <g class="viewport">
+          <rect x="24" y="36" width="1392" height="200" rx="12" fill="rgba(148,163,184,0.04)" stroke="#966316" stroke-width="1.2" stroke-dasharray="6 4"/>
+          <text x="40" y="58" font-size="11.5" font-weight="700" letter-spacing="0.06em" fill="#966316">ROUTER (Sparse Top-K=2 Routing over M=4 Adapters)</text>
+          <path d="M 176 102 L 220 102" fill="none" stroke="#24558a" stroke-width="1.6" marker-end="url(#arr-b)"/>
+          <path d="M 176 184 L 220 184" fill="none" stroke="#523382" stroke-width="1.6" marker-end="url(#arr-p)"/>
+          <path d="M 370 102 L 406 102 L 406 132 L 436 132" fill="none" stroke="#24558a" stroke-width="1.6" marker-end="url(#arr-b)"/>
+          <path d="M 370 184 L 406 184 L 406 152 L 436 152" fill="none" stroke="#523382" stroke-width="1.6" marker-end="url(#arr-p)"/>
+          <path d="M 536 142 L 576 142" fill="none" stroke="#966316" stroke-width="1.6" marker-end="url(#arr-g)"/>
+          <path d="M 736 142 L 776 142" fill="none" stroke="#966316" stroke-width="1.6" marker-end="url(#arr-g)"/>
+          <path d="M 916 142 L 956 142" fill="none" stroke="#966316" stroke-width="1.6" marker-end="url(#arr-g)"/>
+          <path d="M 1126 142 L 1176 142" fill="none" stroke="#966316" stroke-width="1.8" marker-end="url(#arr-g)"/>
+          <g class="node-group" data-id="rt_f4" onclick="selectNode('rt_f4')">
+            <rect class="node-box" x="46" y="74" width="130" height="56" rx="8" fill="#f3f4f6" stroke="#4b5563" stroke-width="1.6"/>
+            <text x="111.0" y="98.6" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">f4 Visual</text>
+            <text x="111.0" y="115.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#1f2937">B×768×H/32×W/32</text>
+          </g>
+          <g class="node-group" data-id="rt_txt" onclick="selectNode('rt_txt')">
+            <rect class="node-box" x="46" y="156" width="130" height="56" rx="8" fill="#f3f4f6" stroke="#4b5563" stroke-width="1.6"/>
+            <text x="111.0" y="180.6" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">z_text</text>
+            <text x="111.0" y="197.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#1f2937">B×L×768</text>
+          </g>
+          <g class="node-group" data-id="rt_vpool" onclick="selectNode('rt_vpool')">
+            <rect class="node-box" x="220" y="74" width="150" height="56" rx="8" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/>
+            <text x="295.0" y="98.6" text-anchor="middle" font-size="12" font-weight="700" fill="#0d223b">AvgPool2D + Flat</text>
+            <text x="295.0" y="115.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#163252">B×768</text>
+          </g>
+          <g class="node-group" data-id="rt_tpool" onclick="selectNode('rt_tpool')">
+            <rect class="node-box" x="220" y="156" width="150" height="56" rx="8" fill="#ede4f7" stroke="#523382" stroke-width="1.6"/>
+            <text x="295.0" y="180.6" text-anchor="middle" font-size="12" font-weight="700" fill="#241042">Mean Pool (dim=1)</text>
+            <text x="295.0" y="197.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#351c59">B×768</text>
+          </g>
+          <g class="node-group" data-id="rt_cat" onclick="selectNode('rt_cat')">
+            <rect class="node-box" x="436" y="114" width="100" height="56" rx="8" fill="#f9eed2" stroke="#966316" stroke-width="1.6"/>
+            <text x="486.0" y="138.6" text-anchor="middle" font-size="12" font-weight="700" fill="#3b2403">Concat</text>
+            <text x="486.0" y="155.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#543606">B×1536</text>
+          </g>
+          <g class="node-group" data-id="rt_lin" onclick="selectNode('rt_lin')">
+            <rect class="node-box" x="576" y="114" width="160" height="56" rx="8" fill="#f9eed2" stroke="#966316" stroke-width="1.6"/>
+            <text x="656.0" y="138.6" text-anchor="middle" font-size="12" font-weight="700" fill="#3b2403">Linear Gate</text>
+            <text x="656.0" y="155.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#543606">1536 → M=4</text>
+          </g>
+          <g class="node-group" data-id="rt_soft" onclick="selectNode('rt_soft')">
+            <rect class="node-box" x="776" y="114" width="140" height="56" rx="8" fill="#dff0e8" stroke="#1d6144" stroke-width="1.6"/>
+            <text x="846.0" y="138.6" text-anchor="middle" font-size="12" font-weight="700" fill="#092b1c">Softmax</text>
+            <text x="846.0" y="155.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#12402b">B×4 probs</text>
+          </g>
+          <g class="node-group" data-id="rt_topk" onclick="selectNode('rt_topk')">
+            <rect class="node-box" x="956" y="114" width="170" height="56" rx="8" fill="#f9eed2" stroke="#966316" stroke-width="1.6"/>
+            <text x="1041.0" y="138.6" text-anchor="middle" font-size="12" font-weight="700" fill="#3b2403">Top-K (K=2) + Norm</text>
+            <text x="1041.0" y="155.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#543606">Sparse α: B×4</text>
+          </g>
+          <g class="node-group" data-id="rt_out" onclick="selectNode('rt_out')">
+            <rect class="node-box" x="1176" y="114" width="130" height="56" rx="8" fill="#0f172a" stroke="#1e293b" stroke-width="1.6"/>
+            <text x="1241.0" y="138.6" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">Routing α</text>
+            <text x="1241.0" y="155.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#cbd5e1">B×4 (Σ=1)</text>
+          </g>
+          <rect x="24" y="256" width="1392" height="266" rx="12" fill="rgba(148,163,184,0.04)" stroke="#24558a" stroke-width="1.2" stroke-dasharray="6 4"/>
+          <text x="40" y="278" font-size="11.5" font-weight="700" letter-spacing="0.06em" fill="#24558a">PAIRADAPTER VISUAL BANK (Applied to f3: C=384 &amp; f4: C=768, M=4 Parallel Branches)</text>
+          <path d="M 156 390 L 190 390" fill="none" stroke="#24558a" stroke-width="1.6" marker-end="url(#arr-b)"/>
+          <path d="M 250 360 L 250 296 L 1178 296 L 1178 372" fill="none" stroke="#24558a" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arr-b)"/>
+          <path d="M 310 390 L 344 390" fill="none" stroke="#1d6144" stroke-width="1.6" marker-end="url(#arr-t)"/>
+          <path d="M 454 390 L 488 390" fill="none" stroke="#1d6144" stroke-width="1.6" marker-end="url(#arr-t)"/>
+          <path d="M 598 390 L 632 390" fill="none" stroke="#24558a" stroke-width="1.6" marker-end="url(#arr-b)"/>
+          <path d="M 752 390 L 786 390" fill="none" stroke="#1d6144" stroke-width="1.6" marker-end="url(#arr-t)"/>
+          <path d="M 896 390 L 930 390" fill="none" stroke="#966316" stroke-width="1.6" marker-end="url(#arr-g)"/>
+          <path d="M 966 390 L 1000 390" fill="none" stroke="#966316" stroke-width="1.6" marker-end="url(#arr-g)"/>
+          <path d="M 1036 390 L 1070 390" fill="none" stroke="#966316" stroke-width="1.6" marker-end="url(#arr-g)"/>
+          <path d="M 1140 390 L 1160 390" fill="none" stroke="#966316" stroke-width="1.6" marker-end="url(#arr-g)"/>
+          <path d="M 1196 390 L 1226 390" fill="none" stroke="#24558a" stroke-width="1.8" marker-end="url(#arr-b)"/>
+          <path d="M 948 456 L 948 408" fill="none" stroke="#966316" stroke-width="1.6" marker-end="url(#arr-g)"/>
+          <g class="node-group" data-id="pv_in" onclick="selectNode('pv_in')">
+            <rect class="node-box" x="46" y="360" width="110" height="60" rx="8" fill="#f3f4f6" stroke="#4b5563" stroke-width="1.6"/>
+            <text x="101.0" y="386.4" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">f3 / f4 In</text>
+            <text x="101.0" y="404.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#1f2937">B×C×H'×W'</text>
+          </g>
+          <g class="node-group" data-id="pv_flat" onclick="selectNode('pv_flat')">
+            <rect class="node-box" x="190" y="360" width="120" height="60" rx="8" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/>
+            <text x="250.0" y="386.4" text-anchor="middle" font-size="12" font-weight="700" fill="#0d223b">Flatten + Perm</text>
+            <text x="250.0" y="404.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#163252">B×N×C</text>
+          </g>
+          <g class="node-group" data-id="pv_ln" onclick="selectNode('pv_ln')">
+            <rect class="node-box" x="344" y="360" width="110" height="60" rx="8" fill="#dff0e8" stroke="#1d6144" stroke-width="1.6"/>
+            <text x="399.0" y="386.4" text-anchor="middle" font-size="12" font-weight="700" fill="#092b1c">LayerNorm</text>
+            <text x="399.0" y="404.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#12402b">B×N×C</text>
+          </g>
+          <g class="node-group" data-id="pv_a" onclick="selectNode('pv_a')">
+            <rect class="node-box" x="488" y="360" width="110" height="60" rx="8" fill="#dff0e8" stroke="#1d6144" stroke-width="1.6"/>
+            <text x="543.0" y="386.4" text-anchor="middle" font-size="12" font-weight="700" fill="#092b1c">Linear A_m</text>
+            <text x="543.0" y="404.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#12402b">C → r=8 (×4)</text>
+          </g>
+          <g class="node-group" data-id="pv_dw" onclick="selectNode('pv_dw')">
+            <rect class="node-box" x="632" y="360" width="120" height="60" rx="8" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/>
+            <text x="692.0" y="386.4" text-anchor="middle" font-size="12" font-weight="700" fill="#0d223b">2D DW Conv 3×3</text>
+            <text x="692.0" y="404.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#163252">B×r×H'×W' (×4)</text>
+          </g>
+          <g class="node-group" data-id="pv_b" onclick="selectNode('pv_b')">
+            <rect class="node-box" x="786" y="360" width="110" height="60" rx="8" fill="#dff0e8" stroke="#1d6144" stroke-width="1.6"/>
+            <text x="841.0" y="386.4" text-anchor="middle" font-size="12" font-weight="700" fill="#092b1c">Linear B_m</text>
+            <text x="841.0" y="404.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#12402b">r=8 → C (×4)</text>
+          </g>
+          <g class="node-group" data-id="pv_mul" onclick="selectNode('pv_mul')">
+            <circle class="node-box" cx="948" cy="390" r="18" fill="#f9eed2" stroke="#966316" stroke-width="1.6"/>
+            <text x="948" y="395" text-anchor="middle" font-size="14" font-weight="700" fill="#3b2403">⊗</text>
+          </g>
+          <g class="node-group" data-id="pv_alpha" onclick="selectNode('pv_alpha')">
+            <rect class="node-box" x="904" y="456" width="88" height="44" rx="8" fill="#f9eed2" stroke="#966316" stroke-width="1.6"/>
+            <text x="948.0" y="475.4" text-anchor="middle" font-size="12" font-weight="700" fill="#3b2403">α[:, m]</text>
+            <text x="948.0" y="488.6" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#543606">B×1×1</text>
+          </g>
+          <g class="node-group" data-id="pv_sum" onclick="selectNode('pv_sum')">
+            <circle class="node-box" cx="1018" cy="390" r="18" fill="#f9eed2" stroke="#966316" stroke-width="1.6"/>
+            <text x="1018" y="395" text-anchor="middle" font-size="14" font-weight="700" fill="#3b2403">Σ</text>
+          </g>
+          <g class="node-group" data-id="pv_sc" onclick="selectNode('pv_sc')">
+            <rect class="node-box" x="1070" y="364" width="70" height="52" rx="8" fill="#f9eed2" stroke="#966316" stroke-width="1.6"/>
+            <text x="1105.0" y="386.9" text-anchor="middle" font-size="12" font-weight="700" fill="#3b2403">×(η/r)</text>
+            <text x="1105.0" y="402.5" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#543606">scale=2</text>
+          </g>
+          <g class="node-group" data-id="pv_add" onclick="selectNode('pv_add')">
+            <circle class="node-box" cx="1178" cy="390" r="18" fill="#f9eed2" stroke="#966316" stroke-width="1.6"/>
+            <text x="1178" y="395" text-anchor="middle" font-size="14" font-weight="700" fill="#3b2403">+</text>
+          </g>
+          <g class="node-group" data-id="pv_out" onclick="selectNode('pv_out')">
+            <rect class="node-box" x="1226" y="360" width="150" height="60" rx="8" fill="#0f172a" stroke="#1e293b" stroke-width="1.6"/>
+            <text x="1301.0" y="386.4" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">Reshape 2D Out</text>
+            <text x="1301.0" y="404.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#cbd5e1">f3' / f4' (B×C×H'×W')</text>
+          </g>
+          <rect x="24" y="542" width="1392" height="206" rx="12" fill="rgba(148,163,184,0.04)" stroke="#523382" stroke-width="1.2" stroke-dasharray="6 4"/>
+          <text x="40" y="564" font-size="11.5" font-weight="700" letter-spacing="0.06em" fill="#523382">PAIRADAPTER TEXT BANK (Applied to z_text: B×L×768, M=4 Parallel Branches)</text>
+          <path d="M 156 646 L 206 646" fill="none" stroke="#523382" stroke-width="1.6" marker-end="url(#arr-p)"/>
+          <path d="M 101 616 L 101 582 L 1178 582 L 1178 628" fill="none" stroke="#523382" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arr-p)"/>
+          <path d="M 326 646 L 386 646" fill="none" stroke="#1d6144" stroke-width="1.6" marker-end="url(#arr-t)"/>
+          <path d="M 516 646 L 576 646" fill="none" stroke="#1d6144" stroke-width="1.6" marker-end="url(#arr-t)"/>
+          <path d="M 706 646 L 786 646" fill="none" stroke="#966316" stroke-width="1.6" marker-end="url(#arr-g)"/>
+          <path d="M 822 646 L 892 646" fill="none" stroke="#966316" stroke-width="1.6" marker-end="url(#arr-g)"/>
+          <path d="M 928 646 L 998 646" fill="none" stroke="#966316" stroke-width="1.6" marker-end="url(#arr-g)"/>
+          <path d="M 1078 646 L 1160 646" fill="none" stroke="#966316" stroke-width="1.6" marker-end="url(#arr-g)"/>
+          <path d="M 1196 646 L 1246 646" fill="none" stroke="#523382" stroke-width="1.8" marker-end="url(#arr-p)"/>
+          <path d="M 804 694 L 804 664" fill="none" stroke="#966316" stroke-width="1.6" marker-end="url(#arr-g)"/>
+          <g class="node-group" data-id="pt_in" onclick="selectNode('pt_in')">
+            <rect class="node-box" x="46" y="616" width="110" height="60" rx="8" fill="#f3f4f6" stroke="#4b5563" stroke-width="1.6"/>
+            <text x="101.0" y="642.4" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">z_text In</text>
+            <text x="101.0" y="660.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#1f2937">B×L×768</text>
+          </g>
+          <g class="node-group" data-id="pt_ln" onclick="selectNode('pt_ln')">
+            <rect class="node-box" x="206" y="616" width="120" height="60" rx="8" fill="#dff0e8" stroke="#1d6144" stroke-width="1.6"/>
+            <text x="266.0" y="642.4" text-anchor="middle" font-size="12" font-weight="700" fill="#092b1c">LayerNorm</text>
+            <text x="266.0" y="660.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#12402b">B×L×768</text>
+          </g>
+          <g class="node-group" data-id="pt_a" onclick="selectNode('pt_a')">
+            <rect class="node-box" x="386" y="616" width="130" height="60" rx="8" fill="#dff0e8" stroke="#1d6144" stroke-width="1.6"/>
+            <text x="451.0" y="642.4" text-anchor="middle" font-size="12" font-weight="700" fill="#092b1c">Linear A_m</text>
+            <text x="451.0" y="660.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#12402b">768 → r=8 (×4)</text>
+          </g>
+          <g class="node-group" data-id="pt_b" onclick="selectNode('pt_b')">
+            <rect class="node-box" x="576" y="616" width="130" height="60" rx="8" fill="#dff0e8" stroke="#1d6144" stroke-width="1.6"/>
+            <text x="641.0" y="642.4" text-anchor="middle" font-size="12" font-weight="700" fill="#092b1c">Linear B_m</text>
+            <text x="641.0" y="660.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#12402b">r=8 → 768 (×4)</text>
+          </g>
+          <g class="node-group" data-id="pt_mul" onclick="selectNode('pt_mul')">
+            <circle class="node-box" cx="804" cy="646" r="18" fill="#f9eed2" stroke="#966316" stroke-width="1.6"/>
+            <text x="804" y="651" text-anchor="middle" font-size="14" font-weight="700" fill="#3b2403">⊗</text>
+          </g>
+          <g class="node-group" data-id="pt_alpha" onclick="selectNode('pt_alpha')">
+            <rect class="node-box" x="760" y="694" width="88" height="42" rx="8" fill="#f9eed2" stroke="#966316" stroke-width="1.6"/>
+            <text x="804.0" y="712.5" text-anchor="middle" font-size="12" font-weight="700" fill="#3b2403">α[:, m]</text>
+            <text x="804.0" y="725.1" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#543606">B×1×1</text>
+          </g>
+          <g class="node-group" data-id="pt_sum" onclick="selectNode('pt_sum')">
+            <circle class="node-box" cx="910" cy="646" r="18" fill="#f9eed2" stroke="#966316" stroke-width="1.6"/>
+            <text x="910" y="651" text-anchor="middle" font-size="14" font-weight="700" fill="#3b2403">Σ</text>
+          </g>
+          <g class="node-group" data-id="pt_sc" onclick="selectNode('pt_sc')">
+            <rect class="node-box" x="998" y="620" width="80" height="52" rx="8" fill="#f9eed2" stroke="#966316" stroke-width="1.6"/>
+            <text x="1038.0" y="642.9" text-anchor="middle" font-size="12" font-weight="700" fill="#3b2403">×(η/r)</text>
+            <text x="1038.0" y="658.5" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#543606">scale=2</text>
+          </g>
+          <g class="node-group" data-id="pt_add" onclick="selectNode('pt_add')">
+            <circle class="node-box" cx="1178" cy="646" r="18" fill="#f9eed2" stroke="#966316" stroke-width="1.6"/>
+            <text x="1178" y="651" text-anchor="middle" font-size="14" font-weight="700" fill="#3b2403">+</text>
+          </g>
+          <g class="node-group" data-id="pt_out" onclick="selectNode('pt_out')">
+            <rect class="node-box" x="1246" y="616" width="130" height="60" rx="8" fill="#0f172a" stroke="#1e293b" stroke-width="1.6"/>
+            <text x="1311.0" y="642.4" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">Adapted t'</text>
+            <text x="1311.0" y="660.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#cbd5e1">B×L×768</text>
+          </g>
+        </g>
+      </svg>
+
+      <!-- ==================== VIEW 4: REGION BRIDGE & REFINE ==================== -->
+      <svg id="svg-region_bridge" class="diagram-svg" viewBox="0 0 1440 780" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#4b5563"/>
+          </marker>
+          <marker id="arr-b" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#24558a"/>
+          </marker>
+          <marker id="arr-p" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#523382"/>
+          </marker>
+          <marker id="arr-t" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#1d6144"/>
+          </marker>
+          <marker id="arr-g" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#966316"/>
+          </marker>
+        </defs>
+        <g class="viewport">
+          <rect x="24" y="36" width="1392" height="366" rx="12" fill="rgba(148,163,184,0.04)" stroke="#1d6144" stroke-width="1.2" stroke-dasharray="6 4"/>
+          <text x="40" y="58" font-size="11.5" font-weight="700" letter-spacing="0.06em" fill="#1d6144">REGION BRIDGE (f3': C=384, R=12 | f4': C=768, R=6 | D=192)</text>
+          <path d="M 156 126 L 196 126" fill="none" stroke="#523382" stroke-width="1.6" marker-end="url(#arr-p)"/>
+          <path d="M 316 126 L 356 126" fill="none" stroke="#523382" stroke-width="1.6" marker-end="url(#arr-p)"/>
+          <path d="M 496 126 L 536 126" fill="none" stroke="#523382" stroke-width="1.6" marker-end="url(#arr-p)"/>
+          <path d="M 656 126 L 726 126 L 726 198" fill="none" stroke="#1d6144" stroke-width="1.6" marker-end="url(#arr-t)"/>
+          <path d="M 156 286 L 196 286" fill="none" stroke="#24558a" stroke-width="1.6" marker-end="url(#arr-b)"/>
+          <path d="M 101 316 L 101 368 L 1240 368 L 1240 278" fill="none" stroke="#24558a" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arr-b)"/>
+          <path d="M 316 286 L 356 286" fill="none" stroke="#24558a" stroke-width="1.6" marker-end="url(#arr-b)"/>
+          <path d="M 476 286 L 536 286" fill="none" stroke="#1d6144" stroke-width="1.6" marker-end="url(#arr-t)"/>
+          <path d="M 656 286 L 726 286 L 726 258" fill="none" stroke="#1d6144" stroke-width="1.6" marker-end="url(#arr-t)"/>
+          <path d="M 416 316 L 416 336 L 870 336 L 870 258" fill="none" stroke="#24558a" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#arr-b)"/>
+          <path d="M 790 228 L 820 228" fill="none" stroke="#1d6144" stroke-width="1.6" marker-end="url(#arr-t)"/>
+          <path d="M 726 198 L 726 174 L 1080 174 L 1080 198" fill="none" stroke="#1d6144" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#arr-t)"/>
+          <path d="M 920 228 L 946 228" fill="none" stroke="#1d6144" stroke-width="1.6" marker-end="url(#arr-t)"/>
+          <path d="M 1016 228 L 1040 228" fill="none" stroke="#1d6144" stroke-width="1.6" marker-end="url(#arr-t)"/>
+          <path d="M 1120 228 L 1140 228 L 1140 146 L 1160 146" fill="none" stroke="#24558a" stroke-width="1.6" marker-end="url(#arr-b)"/>
+          <path d="M 1270 146 L 1290 146" fill="none" stroke="#24558a" stroke-width="1.6" marker-end="url(#arr-b)"/>
+          <path d="M 1330 176 L 1330 196" fill="none" stroke="#966316" stroke-width="1.6" marker-end="url(#arr-g)"/>
+          <path d="M 1290 222 L 1258 222 L 1258 260 L 1258 260" fill="none" stroke="#966316" stroke-width="1.6" marker-end="url(#arr-g)"/>
+          <path d="M 1258 260 L 1290 260" fill="none" stroke="#24558a" stroke-width="1.8" marker-end="url(#arr-b)"/>
+          <g class="node-group" data-id="rb_tin" onclick="selectNode('rb_tin')">
+            <rect class="node-box" x="46" y="98" width="110" height="56" rx="8" fill="#f3f4f6" stroke="#4b5563" stroke-width="1.6"/>
+            <text x="101.0" y="122.6" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">Adapted t'</text>
+            <text x="101.0" y="139.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#1f2937">B×L×768</text>
+          </g>
+          <g class="node-group" data-id="rb_tpool" onclick="selectNode('rb_tpool')">
+            <rect class="node-box" x="196" y="98" width="120" height="56" rx="8" fill="#ede4f7" stroke="#523382" stroke-width="1.6"/>
+            <text x="256.0" y="122.6" text-anchor="middle" font-size="12" font-weight="700" fill="#241042">Mean Pool</text>
+            <text x="256.0" y="139.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#351c59">B×768</text>
+          </g>
+          <g class="node-group" data-id="rb_wq" onclick="selectNode('rb_wq')">
+            <rect class="node-box" x="356" y="98" width="140" height="56" rx="8" fill="#ede4f7" stroke="#523382" stroke-width="1.6"/>
+            <text x="426.0" y="122.6" text-anchor="middle" font-size="12" font-weight="700" fill="#241042">Linear Proj</text>
+            <text x="426.0" y="139.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#351c59">768 → R×D</text>
+          </g>
+          <g class="node-group" data-id="rb_q" onclick="selectNode('rb_q')">
+            <rect class="node-box" x="536" y="98" width="120" height="56" rx="8" fill="#ede4f7" stroke="#523382" stroke-width="1.6"/>
+            <text x="596.0" y="122.6" text-anchor="middle" font-size="12" font-weight="700" fill="#241042">Reshape Q</text>
+            <text x="596.0" y="139.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#351c59">B×R×D (D=192)</text>
+          </g>
+          <g class="node-group" data-id="rb_vin" onclick="selectNode('rb_vin')">
+            <rect class="node-box" x="46" y="258" width="110" height="56" rx="8" fill="#f3f4f6" stroke="#4b5563" stroke-width="1.6"/>
+            <text x="101.0" y="282.6" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">Visual F_in</text>
+            <text x="101.0" y="299.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#1f2937">B×C×H'×W'</text>
+          </g>
+          <g class="node-group" data-id="rb_wf" onclick="selectNode('rb_wf')">
+            <rect class="node-box" x="196" y="258" width="120" height="56" rx="8" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/>
+            <text x="256.0" y="282.6" text-anchor="middle" font-size="12" font-weight="700" fill="#0d223b">Conv 1×1</text>
+            <text x="256.0" y="299.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#163252">C → D=192</text>
+          </g>
+          <g class="node-group" data-id="rb_z" onclick="selectNode('rb_z')">
+            <rect class="node-box" x="356" y="258" width="120" height="56" rx="8" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/>
+            <text x="416.0" y="282.6" text-anchor="middle" font-size="12" font-weight="700" fill="#0d223b">Flatten + Perm</text>
+            <text x="416.0" y="299.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#163252">Z: B×N×D</text>
+          </g>
+          <g class="node-group" data-id="rb_zln" onclick="selectNode('rb_zln')">
+            <rect class="node-box" x="536" y="258" width="120" height="56" rx="8" fill="#dff0e8" stroke="#1d6144" stroke-width="1.6"/>
+            <text x="596.0" y="282.6" text-anchor="middle" font-size="12" font-weight="700" fill="#092b1c">LayerNorm</text>
+            <text x="596.0" y="299.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#12402b">Z_ln: B×N×D</text>
+          </g>
+          <g class="node-group" data-id="rb_assign" onclick="selectNode('rb_assign')">
+            <rect class="node-box" x="664" y="198" width="126" height="60" rx="8" fill="#dff0e8" stroke="#1d6144" stroke-width="1.6"/>
+            <text x="727.0" y="224.4" text-anchor="middle" font-size="12" font-weight="700" fill="#092b1c">Softmax(Q·Zᵀ/√D)</text>
+            <text x="727.0" y="242.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#12402b">A: B×R×N</text>
+          </g>
+          <g class="node-group" data-id="rb_agg" onclick="selectNode('rb_agg')">
+            <rect class="node-box" x="820" y="198" width="100" height="60" rx="8" fill="#dff0e8" stroke="#1d6144" stroke-width="1.6"/>
+            <text x="870.0" y="224.4" text-anchor="middle" font-size="12" font-weight="700" fill="#092b1c">MatMul (A·Z)</text>
+            <text x="870.0" y="242.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#12402b">G: B×R×D</text>
+          </g>
+          <g class="node-group" data-id="rb_ref2" onclick="selectNode('rb_ref2')">
+            <rect class="node-box" x="946" y="196" width="70" height="64" rx="8" fill="#dff0e8" stroke="#1d6144" stroke-width="1.6"/>
+            <text x="981.0" y="217.1" text-anchor="middle" font-size="12" font-weight="700" fill="#092b1c">Refine</text>
+            <text x="981.0" y="233.8" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#12402b">×2</text>
+            <text x="981.0" y="248.5" text-anchor="middle" font-size="10.5" fill="#12402b">See Below</text>
+          </g>
+          <g class="node-group" data-id="rb_back" onclick="selectNode('rb_back')">
+            <rect class="node-box" x="1040" y="198" width="80" height="60" rx="8" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/>
+            <text x="1080.0" y="224.4" text-anchor="middle" font-size="12" font-weight="700" fill="#0d223b">MatMul Aᵀ·G</text>
+            <text x="1080.0" y="242.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#163252">B×N×D</text>
+          </g>
+          <g class="node-group" data-id="rb_resh" onclick="selectNode('rb_resh')">
+            <rect class="node-box" x="1160" y="118" width="110" height="56" rx="8" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/>
+            <text x="1215.0" y="142.6" text-anchor="middle" font-size="12" font-weight="700" fill="#0d223b">Reshape 2D</text>
+            <text x="1215.0" y="159.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#163252">B×D×H'×W'</text>
+          </g>
+          <g class="node-group" data-id="rb_outp" onclick="selectNode('rb_outp')">
+            <rect class="node-box" x="1290" y="118" width="110" height="56" rx="8" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/>
+            <text x="1345.0" y="142.6" text-anchor="middle" font-size="12" font-weight="700" fill="#0d223b">Conv 1×1 (Zero)</text>
+            <text x="1345.0" y="159.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#163252">D → C</text>
+          </g>
+          <g class="node-group" data-id="rb_gam" onclick="selectNode('rb_gam')">
+            <rect class="node-box" x="1290" y="196" width="80" height="52" rx="8" fill="#f9eed2" stroke="#966316" stroke-width="1.6"/>
+            <text x="1330.0" y="218.9" text-anchor="middle" font-size="12" font-weight="700" fill="#3b2403">×γ (0.1)</text>
+            <text x="1330.0" y="234.5" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#543606">Scale</text>
+          </g>
+          <g class="node-group" data-id="rb_add" onclick="selectNode('rb_add')">
+            <circle class="node-box" cx="1240" cy="260" r="18" fill="#f9eed2" stroke="#966316" stroke-width="1.6"/>
+            <text x="1240" y="265" text-anchor="middle" font-size="14" font-weight="700" fill="#3b2403">+</text>
+          </g>
+          <g class="node-group" data-id="rb_out" onclick="selectNode('rb_out')">
+            <rect class="node-box" x="1290" y="264" width="110" height="56" rx="8" fill="#0f172a" stroke="#1e293b" stroke-width="1.6"/>
+            <text x="1345.0" y="288.6" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">F_out</text>
+            <text x="1345.0" y="305.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#cbd5e1">f3'' / f4''</text>
+          </g>
+          <rect x="24" y="424" width="1392" height="326" rx="12" fill="rgba(148,163,184,0.04)" stroke="#1d6144" stroke-width="1.2" stroke-dasharray="6 4"/>
+          <text x="40" y="446" font-size="11.5" font-weight="700" letter-spacing="0.06em" fill="#1d6144">REFINEMENT BLOCK ×2 (Atomic Operations: Self-Attn + Cross-Attn + FFN)</text>
+          <path d="M 136 550 L 168 550" fill="none" stroke="#1d6144" stroke-width="1.6" marker-end="url(#arr-t)"/>
+          <path d="M 258 550 L 288 550" fill="none" stroke="#1d6144" stroke-width="1.6" marker-end="url(#arr-t)"/>
+          <path d="M 398 550 L 428 550" fill="none" stroke="#966316" stroke-width="1.6" marker-end="url(#arr-g)"/>
+          <path d="M 152 550 L 152 488 L 446 488 L 446 532" fill="none" stroke="#1d6144" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#arr-t)"/>
+          <path d="M 464 550 L 494 550" fill="none" stroke="#1d6144" stroke-width="1.6" marker-end="url(#arr-t)"/>
+          <path d="M 584 550 L 614 550" fill="none" stroke="#1d6144" stroke-width="1.6" marker-end="url(#arr-t)"/>
+          <path d="M 734 550 L 764 550" fill="none" stroke="#966316" stroke-width="1.6" marker-end="url(#arr-g)"/>
+          <path d="M 478 550 L 478 488 L 782 488 L 782 532" fill="none" stroke="#1d6144" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#arr-t)"/>
+          <path d="M 800 550 L 830 550" fill="none" stroke="#1d6144" stroke-width="1.6" marker-end="url(#arr-t)"/>
+          <path d="M 920 550 L 950 550" fill="none" stroke="#1d6144" stroke-width="1.6" marker-end="url(#arr-t)"/>
+          <path d="M 1040 550 L 1066 550" fill="none" stroke="#1d6144" stroke-width="1.6" marker-end="url(#arr-t)"/>
+          <path d="M 1136 550 L 1162 550" fill="none" stroke="#1d6144" stroke-width="1.6" marker-end="url(#arr-t)"/>
+          <path d="M 1252 550 L 1280 550" fill="none" stroke="#966316" stroke-width="1.6" marker-end="url(#arr-g)"/>
+          <path d="M 814 550 L 814 488 L 1298 488 L 1298 532" fill="none" stroke="#1d6144" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#arr-t)"/>
+          <path d="M 1316 550 L 1338 550" fill="none" stroke="#1d6144" stroke-width="1.8" marker-end="url(#arr-t)"/>
+          <path d="M 526 664 L 614 664" fill="none" stroke="#523382" stroke-width="1.6" marker-end="url(#arr-p)"/>
+          <path d="M 674 634 L 674 580" fill="none" stroke="#523382" stroke-width="1.6" marker-end="url(#arr-p)"/>
+          <g class="node-group" data-id="rf_in" onclick="selectNode('rf_in')">
+            <rect class="node-box" x="42" y="522" width="94" height="56" rx="8" fill="#f3f4f6" stroke="#4b5563" stroke-width="1.6"/>
+            <text x="89.0" y="546.6" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">G In</text>
+            <text x="89.0" y="563.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#1f2937">B×R×D</text>
+          </g>
+          <g class="node-group" data-id="rf_ln1" onclick="selectNode('rf_ln1')">
+            <rect class="node-box" x="168" y="522" width="90" height="56" rx="8" fill="#dff0e8" stroke="#1d6144" stroke-width="1.6"/>
+            <text x="213.0" y="546.6" text-anchor="middle" font-size="12" font-weight="700" fill="#092b1c">LayerNorm</text>
+            <text x="213.0" y="563.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#12402b">B×R×D</text>
+          </g>
+          <g class="node-group" data-id="rf_sa" onclick="selectNode('rf_sa')">
+            <rect class="node-box" x="288" y="522" width="110" height="56" rx="8" fill="#dff0e8" stroke="#1d6144" stroke-width="1.6"/>
+            <text x="343.0" y="546.6" text-anchor="middle" font-size="12" font-weight="700" fill="#092b1c">Self-Attn (4H)</text>
+            <text x="343.0" y="563.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#12402b">Q,K,V = G_n</text>
+          </g>
+          <g class="node-group" data-id="rf_add1" onclick="selectNode('rf_add1')">
+            <circle class="node-box" cx="446" cy="550" r="18" fill="#f9eed2" stroke="#966316" stroke-width="1.6"/>
+            <text x="446" y="555" text-anchor="middle" font-size="14" font-weight="700" fill="#3b2403">+</text>
+          </g>
+          <g class="node-group" data-id="rf_ln2" onclick="selectNode('rf_ln2')">
+            <rect class="node-box" x="494" y="522" width="90" height="56" rx="8" fill="#dff0e8" stroke="#1d6144" stroke-width="1.6"/>
+            <text x="539.0" y="546.6" text-anchor="middle" font-size="12" font-weight="700" fill="#092b1c">LayerNorm</text>
+            <text x="539.0" y="563.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#12402b">B×R×D</text>
+          </g>
+          <g class="node-group" data-id="rf_ca" onclick="selectNode('rf_ca')">
+            <rect class="node-box" x="614" y="522" width="120" height="56" rx="8" fill="#dff0e8" stroke="#1d6144" stroke-width="1.6"/>
+            <text x="674.0" y="546.6" text-anchor="middle" font-size="12" font-weight="700" fill="#092b1c">Cross-Attn (4H)</text>
+            <text x="674.0" y="563.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#12402b">Q=G_n, KV=t'</text>
+          </g>
+          <g class="node-group" data-id="rf_tin" onclick="selectNode('rf_tin')">
+            <rect class="node-box" x="420" y="634" width="106" height="56" rx="8" fill="#f3f4f6" stroke="#4b5563" stroke-width="1.6"/>
+            <text x="473.0" y="658.6" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">Adapted t'</text>
+            <text x="473.0" y="675.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#1f2937">B×L×768</text>
+          </g>
+          <g class="node-group" data-id="rf_kv" onclick="selectNode('rf_kv')">
+            <rect class="node-box" x="614" y="634" width="120" height="56" rx="8" fill="#ede4f7" stroke="#523382" stroke-width="1.6"/>
+            <text x="674.0" y="658.6" text-anchor="middle" font-size="12" font-weight="700" fill="#241042">Linear KV Proj</text>
+            <text x="674.0" y="675.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#351c59">768 → D=192</text>
+          </g>
+          <g class="node-group" data-id="rf_add2" onclick="selectNode('rf_add2')">
+            <circle class="node-box" cx="782" cy="550" r="18" fill="#f9eed2" stroke="#966316" stroke-width="1.6"/>
+            <text x="782" y="555" text-anchor="middle" font-size="14" font-weight="700" fill="#3b2403">+</text>
+          </g>
+          <g class="node-group" data-id="rf_ln3" onclick="selectNode('rf_ln3')">
+            <rect class="node-box" x="830" y="522" width="90" height="56" rx="8" fill="#dff0e8" stroke="#1d6144" stroke-width="1.6"/>
+            <text x="875.0" y="546.6" text-anchor="middle" font-size="12" font-weight="700" fill="#092b1c">LayerNorm</text>
+            <text x="875.0" y="563.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#12402b">B×R×D</text>
+          </g>
+          <g class="node-group" data-id="rf_fc1" onclick="selectNode('rf_fc1')">
+            <rect class="node-box" x="950" y="522" width="90" height="56" rx="8" fill="#dff0e8" stroke="#1d6144" stroke-width="1.6"/>
+            <text x="995.0" y="546.6" text-anchor="middle" font-size="12" font-weight="700" fill="#092b1c">Linear</text>
+            <text x="995.0" y="563.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#12402b">D → 4D</text>
+          </g>
+          <g class="node-group" data-id="rf_gelu" onclick="selectNode('rf_gelu')">
+            <rect class="node-box" x="1066" y="522" width="70" height="56" rx="8" fill="#dff0e8" stroke="#1d6144" stroke-width="1.6"/>
+            <text x="1101.0" y="546.6" text-anchor="middle" font-size="12" font-weight="700" fill="#092b1c">GELU</text>
+            <text x="1101.0" y="563.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#12402b">4D</text>
+          </g>
+          <g class="node-group" data-id="rf_fc2" onclick="selectNode('rf_fc2')">
+            <rect class="node-box" x="1162" y="522" width="90" height="56" rx="8" fill="#dff0e8" stroke="#1d6144" stroke-width="1.6"/>
+            <text x="1207.0" y="546.6" text-anchor="middle" font-size="12" font-weight="700" fill="#092b1c">Linear</text>
+            <text x="1207.0" y="563.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#12402b">4D → D</text>
+          </g>
+          <g class="node-group" data-id="rf_add3" onclick="selectNode('rf_add3')">
+            <circle class="node-box" cx="1298" cy="550" r="18" fill="#f9eed2" stroke="#966316" stroke-width="1.6"/>
+            <text x="1298" y="555" text-anchor="middle" font-size="14" font-weight="700" fill="#3b2403">+</text>
+          </g>
+          <g class="node-group" data-id="rf_out" onclick="selectNode('rf_out')">
+            <rect class="node-box" x="1338" y="522" width="66" height="56" rx="8" fill="#0f172a" stroke="#1e293b" stroke-width="1.6"/>
+            <text x="1371.0" y="546.6" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">G Out</text>
+            <text x="1371.0" y="563.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#cbd5e1">B×R×D</text>
+          </g>
+        </g>
+      </svg>
+
+      <!-- ==================== VIEW 5: DECODER & GATEDFUSE ==================== -->
+      <svg id="svg-decoder" class="diagram-svg" viewBox="0 0 1440 780" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#4b5563"/>
+          </marker>
+          <marker id="arr-b" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#24558a"/>
+          </marker>
+          <marker id="arr-p" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#523382"/>
+          </marker>
+          <marker id="arr-t" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#1d6144"/>
+          </marker>
+          <marker id="arr-g" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#966316"/>
+          </marker>
+        </defs>
+        <g class="viewport">
+          <rect x="24" y="36" width="1392" height="366" rx="12" fill="rgba(148,163,184,0.04)" stroke="#24558a" stroke-width="1.2" stroke-dasharray="6 4"/>
+          <text x="40" y="58" font-size="11.5" font-weight="700" letter-spacing="0.06em" fill="#24558a">MRSEG DECODER (5-Stage Hierarchical Upsampling, D=192 + Dual Prediction Head)</text>
+          <path d="M 136 132 L 162 132" fill="none" stroke="#24558a" stroke-width="1.6" marker-end="url(#arr-b)"/>
+          <path d="M 252 132 L 278 132" fill="none" stroke="#24558a" stroke-width="1.6" marker-end="url(#arr-b)"/>
+          <path d="M 358 132 L 384 132" fill="none" stroke="#966316" stroke-width="1.6" marker-end="url(#arr-g)"/>
+          <path d="M 420 132 L 446 132" fill="none" stroke="#24558a" stroke-width="1.6" marker-end="url(#arr-b)"/>
+          <path d="M 526 132 L 552 132" fill="none" stroke="#966316" stroke-width="1.6" marker-end="url(#arr-g)"/>
+          <path d="M 642 132 L 668 132" fill="none" stroke="#24558a" stroke-width="1.6" marker-end="url(#arr-b)"/>
+          <path d="M 748 132 L 774 132" fill="none" stroke="#966316" stroke-width="1.6" marker-end="url(#arr-g)"/>
+          <path d="M 864 132 L 890 132" fill="none" stroke="#24558a" stroke-width="1.6" marker-end="url(#arr-b)"/>
+          <path d="M 970 132 L 996 132" fill="none" stroke="#966316" stroke-width="1.6" marker-end="url(#arr-g)"/>
+          <path d="M 1086 132 L 1112 132" fill="none" stroke="#24558a" stroke-width="1.6" marker-end="url(#arr-b)"/>
+          <path d="M 1192 132 L 1218 132" fill="none" stroke="#966316" stroke-width="1.6" marker-end="url(#arr-g)"/>
+          <path d="M 402 226 L 402 150" fill="none" stroke="#24558a" stroke-width="1.5" marker-end="url(#arr-b)"/>
+          <path d="M 597 214 L 597 162" fill="none" stroke="#24558a" stroke-width="1.5" marker-end="url(#arr-b)"/>
+          <path d="M 819 226 L 819 162" fill="none" stroke="#24558a" stroke-width="1.5" marker-end="url(#arr-b)"/>
+          <path d="M 1041 214 L 1041 162" fill="none" stroke="#24558a" stroke-width="1.5" marker-end="url(#arr-b)"/>
+          <path d="M 1263 214 L 1263 162" fill="none" stroke="#24558a" stroke-width="1.5" marker-end="url(#arr-b)"/>
+          <path d="M 402 314 L 402 284" fill="none" stroke="#1d6144" stroke-width="1.5" marker-end="url(#arr-t)"/>
+          <path d="M 819 314 L 819 284" fill="none" stroke="#24558a" stroke-width="1.5" marker-end="url(#arr-b)"/>
+          <path d="M 1308 132 L 1386 132 L 1386 344 L 1356 344" fill="none" stroke="#24558a" stroke-width="1.6" marker-end="url(#arr-b)"/>
+          <g class="node-group" data-id="dc_f4" onclick="selectNode('dc_f4')">
+            <rect class="node-box" x="46" y="102" width="90" height="60" rx="8" fill="#f3f4f6" stroke="#4b5563" stroke-width="1.6"/>
+            <text x="91.0" y="128.4" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">f4'' In</text>
+            <text x="91.0" y="146.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#1f2937">B×768×H/32</text>
+          </g>
+          <g class="node-group" data-id="dc_p4" onclick="selectNode('dc_p4')">
+            <rect class="node-box" x="162" y="102" width="90" height="60" rx="8" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/>
+            <text x="207.0" y="128.4" text-anchor="middle" font-size="12" font-weight="700" fill="#0d223b">Proj4 1×1</text>
+            <text x="207.0" y="146.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#163252">768 → 192</text>
+          </g>
+          <g class="node-group" data-id="dc_up1" onclick="selectNode('dc_up1')">
+            <rect class="node-box" x="278" y="102" width="80" height="60" rx="8" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/>
+            <text x="318.0" y="128.4" text-anchor="middle" font-size="12" font-weight="700" fill="#0d223b">Up 2×</text>
+            <text x="318.0" y="146.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#163252">H/16×W/16</text>
+          </g>
+          <g class="node-group" data-id="dc_add1" onclick="selectNode('dc_add1')">
+            <circle class="node-box" cx="402" cy="132" r="18" fill="#f9eed2" stroke="#966316" stroke-width="1.6"/>
+            <text x="402" y="137" text-anchor="middle" font-size="14" font-weight="700" fill="#3b2403">+</text>
+          </g>
+          <g class="node-group" data-id="dc_up2" onclick="selectNode('dc_up2')">
+            <rect class="node-box" x="446" y="102" width="80" height="60" rx="8" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/>
+            <text x="486.0" y="128.4" text-anchor="middle" font-size="12" font-weight="700" fill="#0d223b">Up 2×</text>
+            <text x="486.0" y="146.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#163252">H/8×W/8</text>
+          </g>
+          <g class="node-group" data-id="dc_gf2" onclick="selectNode('dc_gf2')">
+            <rect class="node-box" x="552" y="102" width="90" height="60" rx="8" fill="#f9eed2" stroke="#966316" stroke-width="1.6"/>
+            <text x="597.0" y="128.4" text-anchor="middle" font-size="12" font-weight="700" fill="#3b2403">GatedFuse</text>
+            <text x="597.0" y="146.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#543606">x2 (H/8)</text>
+          </g>
+          <g class="node-group" data-id="dc_up3" onclick="selectNode('dc_up3')">
+            <rect class="node-box" x="668" y="102" width="80" height="60" rx="8" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/>
+            <text x="708.0" y="128.4" text-anchor="middle" font-size="12" font-weight="700" fill="#0d223b">Up 2×</text>
+            <text x="708.0" y="146.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#163252">H/4×W/4</text>
+          </g>
+          <g class="node-group" data-id="dc_gf1" onclick="selectNode('dc_gf1')">
+            <rect class="node-box" x="774" y="102" width="90" height="60" rx="8" fill="#f9eed2" stroke="#966316" stroke-width="1.6"/>
+            <text x="819.0" y="128.4" text-anchor="middle" font-size="12" font-weight="700" fill="#3b2403">GatedFuse</text>
+            <text x="819.0" y="146.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#543606">x3 (H/4)</text>
+          </g>
+          <g class="node-group" data-id="dc_up4" onclick="selectNode('dc_up4')">
+            <rect class="node-box" x="890" y="102" width="80" height="60" rx="8" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/>
+            <text x="930.0" y="128.4" text-anchor="middle" font-size="12" font-weight="700" fill="#0d223b">Up 2×</text>
+            <text x="930.0" y="146.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#163252">H/2×W/2</text>
+          </g>
+          <g class="node-group" data-id="dc_gfs1" onclick="selectNode('dc_gfs1')">
+            <rect class="node-box" x="996" y="102" width="90" height="60" rx="8" fill="#f9eed2" stroke="#966316" stroke-width="1.6"/>
+            <text x="1041.0" y="128.4" text-anchor="middle" font-size="12" font-weight="700" fill="#3b2403">GatedFuse</text>
+            <text x="1041.0" y="146.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#543606">x4 (H/2)</text>
+          </g>
+          <g class="node-group" data-id="dc_up5" onclick="selectNode('dc_up5')">
+            <rect class="node-box" x="1112" y="102" width="80" height="60" rx="8" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/>
+            <text x="1152.0" y="128.4" text-anchor="middle" font-size="12" font-weight="700" fill="#0d223b">Up 2×</text>
+            <text x="1152.0" y="146.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#163252">H×W</text>
+          </g>
+          <g class="node-group" data-id="dc_gfs2" onclick="selectNode('dc_gfs2')">
+            <rect class="node-box" x="1218" y="102" width="90" height="60" rx="8" fill="#f9eed2" stroke="#966316" stroke-width="1.6"/>
+            <text x="1263.0" y="128.4" text-anchor="middle" font-size="12" font-weight="700" fill="#3b2403">GatedFuse</text>
+            <text x="1263.0" y="146.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#543606">x5 (H×W)</text>
+          </g>
+          <g class="node-group" data-id="dc_f3" onclick="selectNode('dc_f3')">
+            <rect class="node-box" x="357" y="314" width="90" height="56" rx="8" fill="#f3f4f6" stroke="#4b5563" stroke-width="1.6"/>
+            <text x="402.0" y="338.6" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">f3'' In</text>
+            <text x="402.0" y="355.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#1f2937">B×384×H/16</text>
+          </g>
+          <g class="node-group" data-id="dc_p3" onclick="selectNode('dc_p3')">
+            <rect class="node-box" x="357" y="226" width="90" height="56" rx="8" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/>
+            <text x="402.0" y="250.6" text-anchor="middle" font-size="12" font-weight="700" fill="#0d223b">Proj3 1×1</text>
+            <text x="402.0" y="267.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#163252">384 → 192</text>
+          </g>
+          <g class="node-group" data-id="dc_f2" onclick="selectNode('dc_f2')">
+            <rect class="node-box" x="552" y="214" width="90" height="54" rx="8" fill="#f3f4f6" stroke="#4b5563" stroke-width="1.6"/>
+            <text x="597.0" y="237.8" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">f2 In</text>
+            <text x="597.0" y="254.0" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#1f2937">B×192×H/8</text>
+          </g>
+          <g class="node-group" data-id="dc_f1" onclick="selectNode('dc_f1')">
+            <rect class="node-box" x="774" y="314" width="90" height="56" rx="8" fill="#f3f4f6" stroke="#4b5563" stroke-width="1.6"/>
+            <text x="819.0" y="338.6" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">f1 In</text>
+            <text x="819.0" y="355.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#1f2937">B×96×H/4</text>
+          </g>
+          <g class="node-group" data-id="dc_p1" onclick="selectNode('dc_p1')">
+            <rect class="node-box" x="774" y="226" width="90" height="56" rx="8" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/>
+            <text x="819.0" y="250.6" text-anchor="middle" font-size="12" font-weight="700" fill="#0d223b">Proj1 1×1</text>
+            <text x="819.0" y="267.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#163252">96 → 192</text>
+          </g>
+          <g class="node-group" data-id="dc_s1" onclick="selectNode('dc_s1')">
+            <rect class="node-box" x="996" y="214" width="90" height="54" rx="8" fill="#f3f4f6" stroke="#4b5563" stroke-width="1.6"/>
+            <text x="1041.0" y="237.8" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">skip1 In</text>
+            <text x="1041.0" y="254.0" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#1f2937">B×32×H/2</text>
+          </g>
+          <path d="M 1308 132 L 1386 132 L 1386 336 L 1356 336" fill="none" stroke="#24558a" stroke-width="1.6"/>
+          <path d="M 1356 336 L 1356 304 L 1330 304" fill="none" stroke="#24558a" stroke-width="1.6" marker-end="url(#arr-b)"/>
+          <path d="M 1356 336 L 1356 366 L 1330 366" fill="none" stroke="#24558a" stroke-width="1.6" marker-end="url(#arr-b)"/>
+          <path d="M 1220 366 L 1194 366" fill="none" stroke="#24558a" stroke-width="1.6" marker-end="url(#arr-b)"/>
+          <path d="M 1220 304 L 1054 304 L 1054 318" fill="none" stroke="#24558a" stroke-width="1.6" marker-end="url(#arr-b)"/>
+          <path d="M 1094 366 L 1054 366 L 1054 354" fill="none" stroke="#24558a" stroke-width="1.6" marker-end="url(#arr-b)"/>
+          <path d="M 1036 336 L 1004 336" fill="none" stroke="#966316" stroke-width="1.8" marker-end="url(#arr-g)"/>
+          <g class="node-group" data-id="dc_coarse" onclick="selectNode('dc_coarse')">
+            <rect class="node-box" x="1220" y="282" width="110" height="44" rx="8" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/>
+            <text x="1275.0" y="301.4" text-anchor="middle" font-size="12" font-weight="700" fill="#0d223b">Coarse Conv 1×1</text>
+            <text x="1275.0" y="314.6" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#163252">192 → 1</text>
+          </g>
+          <g class="node-group" data-id="dc_ddw" onclick="selectNode('dc_ddw')">
+            <rect class="node-box" x="1220" y="344" width="110" height="44" rx="8" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/>
+            <text x="1275.0" y="363.4" text-anchor="middle" font-size="12" font-weight="700" fill="#0d223b">Detail DW 3×3</text>
+            <text x="1275.0" y="376.6" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#163252">192 → 192</text>
+          </g>
+          <g class="node-group" data-id="dc_dhead" onclick="selectNode('dc_dhead')">
+            <rect class="node-box" x="1094" y="344" width="100" height="44" rx="8" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/>
+            <text x="1144.0" y="363.4" text-anchor="middle" font-size="12" font-weight="700" fill="#0d223b">Detail Conv 1×1</text>
+            <text x="1144.0" y="376.6" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#163252">192 → 1</text>
+          </g>
+          <g class="node-group" data-id="dc_hadd" onclick="selectNode('dc_hadd')">
+            <circle class="node-box" cx="1054" cy="336" r="18" fill="#f9eed2" stroke="#966316" stroke-width="1.6"/>
+            <text x="1054" y="341" text-anchor="middle" font-size="14" font-weight="700" fill="#3b2403">+</text>
+          </g>
+          <g class="node-group" data-id="dc_out" onclick="selectNode('dc_out')">
+            <rect class="node-box" x="890" y="308" width="114" height="56" rx="8" fill="#0f172a" stroke="#1e293b" stroke-width="1.6"/>
+            <text x="947.0" y="332.6" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">Pred Logits</text>
+            <text x="947.0" y="349.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#cbd5e1">B×1×H×W</text>
+          </g>
+          <rect x="24" y="424" width="1392" height="326" rx="12" fill="rgba(148,163,184,0.04)" stroke="#966316" stroke-width="1.2" stroke-dasharray="6 4"/>
+          <text x="40" y="446" font-size="11.5" font-weight="700" letter-spacing="0.06em" fill="#966316">GATED FUSE MODULE (Atomic Skip-Connection Fusion)</text>
+          <path d="M 176 504 L 436 504" fill="none" stroke="#24558a" stroke-width="1.6" marker-end="url(#arr-b)"/>
+          <path d="M 360 504 L 360 462 L 1186 462 L 1186 496" fill="none" stroke="#24558a" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arr-b)"/>
+          <path d="M 176 650 L 226 650" fill="none" stroke="#24558a" stroke-width="1.6" marker-end="url(#arr-b)"/>
+          <path d="M 376 650 L 410 650 L 410 524 L 436 524" fill="none" stroke="#24558a" stroke-width="1.6" marker-end="url(#arr-b)"/>
+          <path d="M 394 650 L 1058 650 L 1058 532" fill="none" stroke="#24558a" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arr-b)"/>
+          <path d="M 394 650 L 924 650 L 924 532" fill="none" stroke="#24558a" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arr-b)"/>
+          <path d="M 536 514 L 576 514" fill="none" stroke="#966316" stroke-width="1.6" marker-end="url(#arr-g)"/>
+          <path d="M 736 514 L 776 514" fill="none" stroke="#966316" stroke-width="1.6" marker-end="url(#arr-g)"/>
+          <path d="M 876 514 L 906 514" fill="none" stroke="#966316" stroke-width="1.6" marker-end="url(#arr-g)"/>
+          <path d="M 942 514 L 1040 514" fill="none" stroke="#966316" stroke-width="1.6" marker-end="url(#arr-g)"/>
+          <path d="M 1076 514 L 1168 514" fill="none" stroke="#966316" stroke-width="1.6" marker-end="url(#arr-g)"/>
+          <path d="M 1204 514 L 1246 514" fill="none" stroke="#24558a" stroke-width="1.8" marker-end="url(#arr-b)"/>
+          <g class="node-group" data-id="gf_xup" onclick="selectNode('gf_xup')">
+            <rect class="node-box" x="46" y="476" width="130" height="56" rx="8" fill="#f3f4f6" stroke="#4b5563" stroke-width="1.6"/>
+            <text x="111.0" y="500.6" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">Upsampled x_up</text>
+            <text x="111.0" y="517.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#1f2937">B×192×H'×W'</text>
+          </g>
+          <g class="node-group" data-id="gf_skip" onclick="selectNode('gf_skip')">
+            <rect class="node-box" x="46" y="622" width="130" height="56" rx="8" fill="#f3f4f6" stroke="#4b5563" stroke-width="1.6"/>
+            <text x="111.0" y="646.6" text-anchor="middle" font-size="12" font-weight="700" fill="#111827">Skip f_skip</text>
+            <text x="111.0" y="663.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#1f2937">B×C_s×H'×W'</text>
+          </g>
+          <g class="node-group" data-id="gf_sproj" onclick="selectNode('gf_sproj')">
+            <rect class="node-box" x="226" y="622" width="150" height="56" rx="8" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/>
+            <text x="301.0" y="646.6" text-anchor="middle" font-size="12" font-weight="700" fill="#0d223b">Skip Proj (1×1 / Id)</text>
+            <text x="301.0" y="663.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#163252">C_s → 192 (f)</text>
+          </g>
+          <g class="node-group" data-id="gf_cat" onclick="selectNode('gf_cat')">
+            <rect class="node-box" x="436" y="486" width="100" height="56" rx="8" fill="#f9eed2" stroke="#966316" stroke-width="1.6"/>
+            <text x="486.0" y="510.6" text-anchor="middle" font-size="12" font-weight="700" fill="#3b2403">Concat</text>
+            <text x="486.0" y="527.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#543606">B×384×H'×W'</text>
+          </g>
+          <g class="node-group" data-id="gf_gconv" onclick="selectNode('gf_gconv')">
+            <rect class="node-box" x="576" y="486" width="160" height="56" rx="8" fill="#f9eed2" stroke="#966316" stroke-width="1.6"/>
+            <text x="656.0" y="510.6" text-anchor="middle" font-size="12" font-weight="700" fill="#3b2403">Gate Conv 1×1 (Zero)</text>
+            <text x="656.0" y="527.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#543606">384 → 192</text>
+          </g>
+          <g class="node-group" data-id="gf_tanh" onclick="selectNode('gf_tanh')">
+            <rect class="node-box" x="776" y="486" width="100" height="56" rx="8" fill="#f9eed2" stroke="#966316" stroke-width="1.6"/>
+            <text x="826.0" y="510.6" text-anchor="middle" font-size="12" font-weight="700" fill="#3b2403">Tanh</text>
+            <text x="826.0" y="527.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#543606">gate ∈ (-1,1)</text>
+          </g>
+          <g class="node-group" data-id="gf_mul" onclick="selectNode('gf_mul')">
+            <circle class="node-box" cx="924" cy="514" r="18" fill="#f9eed2" stroke="#966316" stroke-width="1.6"/>
+            <text x="924" y="519" text-anchor="middle" font-size="14" font-weight="700" fill="#3b2403">⊗</text>
+          </g>
+          <g class="node-group" data-id="gf_add1" onclick="selectNode('gf_add1')">
+            <circle class="node-box" cx="1058" cy="514" r="18" fill="#f9eed2" stroke="#966316" stroke-width="1.6"/>
+            <text x="1058" y="519" text-anchor="middle" font-size="14" font-weight="700" fill="#3b2403">+</text>
+          </g>
+          <g class="node-group" data-id="gf_add2" onclick="selectNode('gf_add2')">
+            <circle class="node-box" cx="1186" cy="514" r="18" fill="#f9eed2" stroke="#966316" stroke-width="1.6"/>
+            <text x="1186" y="519" text-anchor="middle" font-size="14" font-weight="700" fill="#3b2403">+</text>
+          </g>
+          <g class="node-group" data-id="gf_out" onclick="selectNode('gf_out')">
+            <rect class="node-box" x="1246" y="486" width="130" height="56" rx="8" fill="#0f172a" stroke="#1e293b" stroke-width="1.6"/>
+            <text x="1311.0" y="510.6" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">Fused Out</text>
+            <text x="1311.0" y="527.4" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#cbd5e1">B×192×H'×W'</text>
+          </g>
+        </g>
+      </svg>
+
+      <div class="canvas-hint">Kéo để di chuyển • Cuộn chuột để Zoom • Click khối để xem shape • Double-click khối tổng hợp ở Tab 1 để mở tab chi tiết</div>
+    </div>
+
+    <aside class="inspector">
+      <div class="ins-header">
+        <h2 id="insTitle">Chọn một block trên sơ đồ</h2>
+        <div class="ins-tag" id="insTag">Atomic Architecture View</div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Vai trò</div>
+        <p id="insDesc">Mỗi khối trên hình là một phép toán đơn lẻ (Conv, Linear, Pooling, Norm, Attention, Gate, Element-wise). Chuyển các tab ở trên hoặc double-click khối tổng hợp ở Tab 1.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Tensor Shape</div>
+        <pre class="mono-block" id="insShape">Input : B×1×H×W, B×L
+Output: B×1×H×W</pre>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Phép toán</div>
+        <pre class="mono-block" id="insDetail">Click bất kỳ khối nào hoặc bấm Next ▶</pre>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    const NODE_INFO = {
+  "ov_img": {
+    "title": "Input Image",
+    "tag": "Input",
+    "desc": "Ảnh CT y khoa 2D đầu vào (1 kênh grayscale; nếu 3 kênh RGB sẽ tự chuyển sang grayscale).",
+    "shape": "B×1×H×W (hoặc B×3×H×W)",
+    "detail": "Y = 0.299R + 0.587G + 0.114B"
+  },
+  "ov_med": {
+    "title": "MedImageAdapter",
+    "tag": "Input Adapter",
+    "desc": "Chuyển ảnh grayscale 1 kênh thành ảnh 3 kênh I3 qua nhánh residual, đồng thời tạo 2 skip ở độ phân giải H/2 và H.",
+    "shape": "B×1×H×W → I3: B×3×H×W,\nskip1: B×32×H/2×W/2, skip2: B×16×H×W",
+    "detail": "Double-click để xem Tab 2 chi tiết từng phép toán."
+  },
+  "ov_vis": {
+    "title": "ConvNeXtWithLoRA",
+    "tag": "Vision Encoder",
+    "desc": "ConvNeXt-Tiny trích xuất 4 tầng đặc trưng. Stage 0-1 đóng băng; Stage 2-3 gắn LoRALinearWithDW vào pwconv1/pwconv2.",
+    "shape": "f1: B×96×H/4×W/4, f2: B×192×H/8×W/8,\nf3: B×384×H/16×W/16, f4: B×768×H/32×W/32",
+    "detail": "Double-click để xem Tab 2 cấu trúc LoRALinearWithDW."
+  },
+  "ov_txt_in": {
+    "title": "Clinical Text",
+    "tag": "Input",
+    "desc": "Danh sách B chuỗi mô tả lâm sàng đầu vào.",
+    "shape": "B strings (max_len = 24)",
+    "detail": "Tokenize với padding='max_length', truncation=True"
+  },
+  "ov_txt_enc": {
+    "title": "PubMedBERTWithLoRA",
+    "tag": "Text Encoder",
+    "desc": "BiomedBERT đóng băng 8 tầng đầu; 4 tầng cuối gắn LoRALinear (rank=8) vào ma trận Q và V.",
+    "shape": "B×L → B×L×768 (L=24)",
+    "detail": "Double-click để xem Tab 2 cấu trúc LoRALinear."
+  },
+  "ov_router": {
+    "title": "Router (Top-K=2)",
+    "tag": "Sparse Routing",
+    "desc": "Gom đặc trưng toàn cục từ f4 và z_text để chọn Top-2 trong số M=4 adapters.",
+    "shape": "f4, z_text → α: B×4",
+    "detail": "Double-click để xem Tab 3 chi tiết Router."
+  },
+  "ov_pair": {
+    "title": "PairAdapter (M=4)",
+    "tag": "Joint Adapters",
+    "desc": "4 bộ adapter song song cấp thấp điều chỉnh đồng thời f3, f4 và z_text theo trọng số α.",
+    "shape": "f3, f4, z_text, α → f3', f4', t'",
+    "detail": "Double-click để xem Tab 3 chi tiết PairAdapter."
+  },
+  "ov_rb3": {
+    "title": "RegionBridge (f3)",
+    "tag": "Region Bridge",
+    "desc": "Ánh xạ f3' thành R=12 vùng không gian dẫn hướng bởi t', tinh chỉnh qua 2 RefinementBlocks rồi chiếu ngược.",
+    "shape": "f3': B×384×H/16×W/16 → f3'': B×384×H/16×W/16",
+    "detail": "Double-click để xem Tab 4 chi tiết RegionBridge."
+  },
+  "ov_rb4": {
+    "title": "RegionBridge (f4)",
+    "tag": "Region Bridge",
+    "desc": "Ánh xạ f4' thành R=6 vùng không gian dẫn hướng bởi t', tinh chỉnh qua 2 RefinementBlocks rồi chiếu ngược.",
+    "shape": "f4': B×768×H/32×W/32 → f4'': B×768×H/32×W/32",
+    "detail": "Double-click để xem Tab 4 chi tiết RegionBridge."
+  },
+  "ov_dec": {
+    "title": "MRSegDecoder",
+    "tag": "Decoder",
+    "desc": "Giải mã phân cấp 5 tầng từ H/32 lên H với 4 khối GatedFuse và đầu ra Coarse + Detail.",
+    "shape": "f1..f4'', skip1, skip2 → B×1×H×W",
+    "detail": "Double-click để xem Tab 5 chi tiết Decoder & GatedFuse."
+  },
+  "ov_out": {
+    "title": "Pred Logits",
+    "tag": "Output",
+    "desc": "Bản đồ logit phân đoạn nhị phân ở độ phân giải gốc H×W.",
+    "shape": "B×1×H×W",
+    "detail": "pred = coarse + detail"
+  },
+  "ov_card_med": {
+    "title": "2. MedImage & LoRA",
+    "tag": "Composite Tab",
+    "desc": "Chi tiết MedImageAdapter, LoRALinearWithDW (ConvNeXt) và LoRALinear (PubMedBERT).",
+    "shape": "Xem Tab 2",
+    "detail": "Double-click để mở Tab 2."
+  },
+  "ov_card_route": {
+    "title": "3. Router & PairAdapter",
+    "tag": "Composite Tab",
+    "desc": "Chi tiết bộ định tuyến Top-K=2 và ngân hàng M=4 adapters cho ảnh & văn bản.",
+    "shape": "Xem Tab 3",
+    "detail": "Double-click để mở Tab 3."
+  },
+  "ov_card_rb": {
+    "title": "4. RegionBridge & Refine",
+    "tag": "Composite Tab",
+    "desc": "Chi tiết RegionBridge và 2 tầng RefinementBlock (Self-Attn + Cross-Attn + FFN).",
+    "shape": "Xem Tab 4",
+    "detail": "Double-click để mở Tab 4."
+  },
+  "ov_card_dec": {
+    "title": "5. Decoder & GatedFuse",
+    "tag": "Composite Tab",
+    "desc": "Chi tiết 5 tầng upsample, GatedFuse và Dual Prediction Head.",
+    "shape": "Xem Tab 5",
+    "detail": "Double-click để mở Tab 5."
+  },
+  "ma_in": {
+    "title": "Grayscale Input",
+    "tag": "Input",
+    "desc": "Ảnh CT 1 kênh đầu vào cho MedImageAdapter.",
+    "shape": "B×1×H×W",
+    "detail": "x_gray"
+  },
+  "ma_rep": {
+    "title": "Repeat 3×",
+    "tag": "Base Path",
+    "desc": "Nhân bản ảnh grayscale thành 3 kênh làm nhánh nền.",
+    "shape": "B×1×H×W → B×3×H×W",
+    "detail": "x_gray.repeat(1, 3, 1, 1)"
+  },
+  "ma_c1": {
+    "title": "Conv 1×1 (1→64)",
+    "tag": "Residual Path",
+    "desc": "Mở rộng từ 1 kênh lên 64 kênh đặc trưng.",
+    "shape": "B×1×H×W → B×64×H×W",
+    "detail": "Conv2d(1, 64, k=1)"
+  },
+  "ma_dw": {
+    "title": "DW Conv 3×3",
+    "tag": "Residual Path",
+    "desc": "Tích chập 3×3 độc lập trên từng kênh (groups=64).",
+    "shape": "B×64×H×W → B×64×H×W",
+    "detail": "Conv2d(64, 64, k=3, pad=1, groups=64)"
+  },
+  "ma_gn": {
+    "title": "GroupNorm + GELU",
+    "tag": "Norm & Act",
+    "desc": "GroupNorm(1, 64) tương đương InstanceNorm, theo sau bởi GELU.",
+    "shape": "B×64×H×W → B×64×H×W",
+    "detail": "GroupNorm(1, 64) → GELU"
+  },
+  "ma_c2": {
+    "title": "Conv 1×1 (Zero-Init)",
+    "tag": "Residual Path",
+    "desc": "Chiếu về 3 kênh, khởi tạo trọng số 0 để ban đầu giữ nguyên bản sắc grayscale.",
+    "shape": "B×64×H×W → B×3×H×W",
+    "detail": "Conv2d(64, 3, k=1), zero-init"
+  },
+  "ma_add": {
+    "title": "Residual Add (+)",
+    "tag": "Merge",
+    "desc": "Cộng nhánh nền 3 kênh và nhánh residual thích nghi.",
+    "shape": "B×3×H×W",
+    "detail": "I3 = i_base + a_out"
+  },
+  "ma_i3": {
+    "title": "I3 Output",
+    "tag": "Output",
+    "desc": "Ảnh 3 kênh đã thích nghi, đưa vào ConvNeXt và 2 nhánh Stem.",
+    "shape": "B×3×H×W",
+    "detail": "Đầu vào cho visual_enc, stem_half, stem_full"
+  },
+  "ma_stem1": {
+    "title": "Stem Half (skip1)",
+    "tag": "Skip Branch",
+    "desc": "Trích xuất đặc trưng biên ở độ phân giải H/2×W/2.",
+    "shape": "B×3×H×W → B×32×H/2×W/2",
+    "detail": "Conv3×3(3→32, s=2) → GroupNorm(4,32) → GELU"
+  },
+  "ma_stem2": {
+    "title": "Stem Full (skip2)",
+    "tag": "Skip Branch",
+    "desc": "Trích xuất đặc trưng biên ở độ phân giải gốc H×W.",
+    "shape": "B×3×H×W → B×16×H×W",
+    "detail": "Conv3×3(3→16, s=1) → GroupNorm(4,16) → GELU"
+  },
+  "lv_in": {
+    "title": "pwconv Input",
+    "tag": "Input",
+    "desc": "Tensor đặc trưng channel-last bên trong khối ConvNeXt Stage 2-3.",
+    "shape": "B×H'×W'×C_in",
+    "detail": "Áp dụng cho pwconv1 & pwconv2"
+  },
+  "lv_orig": {
+    "title": "Frozen Linear",
+    "tag": "Backbone",
+    "desc": "Lớp Linear gốc của ConvNeXt được đóng băng hoàn toàn.",
+    "shape": "B×H'×W'×C_in → B×H'×W'×C_out",
+    "detail": "requires_grad = False"
+  },
+  "lv_a": {
+    "title": "Linear A + Dropout",
+    "tag": "LoRA Down",
+    "desc": "Chiếu xuống không gian hạng thấp r=8 và áp dụng Dropout(0.05).",
+    "shape": "B×H'×W'×C_in → B×H'×W'×8",
+    "detail": "Kaiming uniform init"
+  },
+  "lv_dw": {
+    "title": "Permute + DW Conv 3×3",
+    "tag": "Spatial LoRA",
+    "desc": "Đổi chiều sang NCHW, chạy DW Conv 3×3 (groups=8) rồi đổi lại NHWC.",
+    "shape": "B×8×H'×W' → B×H'×W'×8",
+    "detail": "Tăng cường ngữ cảnh không gian cục bộ"
+  },
+  "lv_b": {
+    "title": "Linear B (Zero-Init)",
+    "tag": "LoRA Up",
+    "desc": "Chiếu ngược từ rank=8 về C_out, khởi tạo 0.",
+    "shape": "B×H'×W'×8 → B×H'×W'×C_out",
+    "detail": "Zero-init"
+  },
+  "lv_sc": {
+    "title": "LoRA Scale (η/r)",
+    "tag": "Scaling",
+    "desc": "Nhân hệ số tỉ lệ scale/rank = 16/8 = 2.0.",
+    "shape": "B×H'×W'×C_out",
+    "detail": "× 2.0"
+  },
+  "lv_add": {
+    "title": "Residual Add (+)",
+    "tag": "Merge",
+    "desc": "Cộng đầu ra nhánh LoRA+DW vào nhánh Linear đóng băng.",
+    "shape": "B×H'×W'×C_out",
+    "detail": "original(x) + (scale/rank) * b"
+  },
+  "lt_in": {
+    "title": "Q / V Input",
+    "tag": "Input",
+    "desc": "Đặc trưng token đầu vào của lớp Query hoặc Value trong 4 tầng cuối PubMedBERT.",
+    "shape": "B×L×768",
+    "detail": "L = 24"
+  },
+  "lt_orig": {
+    "title": "Frozen Linear",
+    "tag": "Backbone",
+    "desc": "Lớp Linear Q/V gốc của BiomedBERT được đóng băng.",
+    "shape": "B×L×768 → B×L×768",
+    "detail": "requires_grad = False"
+  },
+  "lt_a": {
+    "title": "Linear A + Dropout",
+    "tag": "LoRA Down",
+    "desc": "Chiếu xuống rank=8 và áp dụng Dropout(0.05).",
+    "shape": "B×L×768 → B×L×8",
+    "detail": "Kaiming uniform init"
+  },
+  "lt_b": {
+    "title": "Linear B (Zero-Init)",
+    "tag": "LoRA Up",
+    "desc": "Chiếu ngược về 768 chiều, khởi tạo 0.",
+    "shape": "B×L×8 → B×L×768",
+    "detail": "Zero-init"
+  },
+  "lt_sc": {
+    "title": "LoRA Scale (η/r)",
+    "tag": "Scaling",
+    "desc": "Nhân hệ số scale/rank = 16/8 = 2.0.",
+    "shape": "B×L×768",
+    "detail": "× 2.0"
+  },
+  "lt_add": {
+    "title": "Residual Add (+)",
+    "tag": "Merge",
+    "desc": "Cộng nhánh LoRA vào nhánh Q/V gốc.",
+    "shape": "B×L×768",
+    "detail": "original(x) + (scale/rank) * b"
+  },
+  "rt_f4": {
+    "title": "Visual f4",
+    "tag": "Input",
+    "desc": "Đặc trưng tầng sâu nhất từ ConvNeXtWithLoRA.",
+    "shape": "B×768×H/32×W/32",
+    "detail": "Đầu vào nhánh ảnh của Router"
+  },
+  "rt_txt": {
+    "title": "Text z_text",
+    "tag": "Input",
+    "desc": "Chuỗi đặc trưng văn bản từ PubMedBERTWithLoRA.",
+    "shape": "B×L×768",
+    "detail": "Đầu vào nhánh văn bản của Router"
+  },
+  "rt_vpool": {
+    "title": "Adaptive AvgPool2D + Flatten",
+    "tag": "Pooling",
+    "desc": "Nén không gian H/32×W/32 thành vector toàn cục 768 chiều.",
+    "shape": "B×768×H/32×W/32 → B×768",
+    "detail": "F.adaptive_avg_pool2d(f4, 1).flatten(1)"
+  },
+  "rt_tpool": {
+    "title": "Mean Pool (dim=1)",
+    "tag": "Pooling",
+    "desc": "Trung bình cộng các token văn bản thành 1 vector câu.",
+    "shape": "B×L×768 → B×768",
+    "detail": "z_text.mean(1)"
+  },
+  "rt_cat": {
+    "title": "Concatenation",
+    "tag": "Merge",
+    "desc": "Ghép vector ảnh và vector văn bản.",
+    "shape": "B×768 + B×768 → B×1536",
+    "detail": "torch.cat([v_pool, t_mean], dim=1)"
+  },
+  "rt_lin": {
+    "title": "Linear Gate",
+    "tag": "Projection",
+    "desc": "Chiếu vector 1536 chiều thành M=4 logit định tuyến.",
+    "shape": "B×1536 → B×4",
+    "detail": "Linear(1536 → 4)"
+  },
+  "rt_soft": {
+    "title": "Softmax",
+    "tag": "Normalization",
+    "desc": "Chuẩn hóa thành phân phối xác suất trên 4 adapters.",
+    "shape": "B×4",
+    "detail": "s = softmax(r, dim=1)"
+  },
+  "rt_topk": {
+    "title": "Top-K (K=2) + Renorm",
+    "tag": "Sparsification",
+    "desc": "Giữ lại 2 giá trị lớn nhất, gán 0 cho các nhánh còn lại rồi chuẩn hóa lại tổng bằng 1.",
+    "shape": "B×4 → B×4 (2 non-zero)",
+    "detail": "α = scatter_topk(s) / sum"
+  },
+  "rt_out": {
+    "title": "Routing Weights α",
+    "tag": "Output",
+    "desc": "Trọng số thưa điều phối M=4 nhánh trong PairAdapter.",
+    "shape": "B×4",
+    "detail": "Cấp cho cả nhánh f3, f4 và text"
+  },
+  "pv_in": {
+    "title": "Visual Feature (f3 / f4)",
+    "tag": "Input",
+    "desc": "Đặc trưng 2D đầu vào cho Visual Bank.",
+    "shape": "B×C×H'×W' (C=384 / 768)",
+    "detail": "f3 hoặc f4"
+  },
+  "pv_flat": {
+    "title": "Flatten + Permute",
+    "tag": "Shape Op",
+    "desc": "Trải phẳng bản đồ 2D thành chuỗi tokens N=H'×W'.",
+    "shape": "B×C×H'×W' → B×N×C",
+    "detail": "h.flatten(2).permute(0, 2, 1)"
+  },
+  "pv_ln": {
+    "title": "LayerNorm",
+    "tag": "Norm",
+    "desc": "Chuẩn hóa theo chiều kênh C trước khi vào M=4 adapters.",
+    "shape": "B×N×C → B×N×C",
+    "detail": "LayerNorm(C)"
+  },
+  "pv_a": {
+    "title": "M=4 Parallel Linear A",
+    "tag": "Adapter Down",
+    "desc": "4 lớp Linear chiếu xuống rank=8 song song.",
+    "shape": "B×N×C → 4 × (B×N×8)",
+    "detail": "Linear(C → 8, bias=False)"
+  },
+  "pv_dw": {
+    "title": "M=4 2D DW Conv 3×3",
+    "tag": "Spatial Conv",
+    "desc": "Reshape về 2D, chạy DW Conv 3×3 (groups=8) rồi flatten lại.",
+    "shape": "B×8×H'×W' → B×N×8",
+    "detail": "Conv2d(8, 8, k=3, pad=1, groups=8)"
+  },
+  "pv_b": {
+    "title": "M=4 Parallel Linear B",
+    "tag": "Adapter Up",
+    "desc": "4 lớp Linear chiếu ngược về C (khởi tạo 0).",
+    "shape": "B×N×8 → 4 × (B×N×C)",
+    "detail": "Linear(8 → C, zero-init)"
+  },
+  "pv_mul": {
+    "title": "Weighting (⊗ α_m)",
+    "tag": "Gating",
+    "desc": "Nhân đầu ra từng nhánh m với trọng số α[:, m].",
+    "shape": "B×N×C ⊗ B×1×1 → B×N×C",
+    "detail": "w_m * b_m"
+  },
+  "pv_alpha": {
+    "title": "Routing Slice α[:, m]",
+    "tag": "Weight",
+    "desc": "Trọng số thưa của adapter thứ m từ Router.",
+    "shape": "B×1×1",
+    "detail": "alpha[:, m].view(B, 1, 1)"
+  },
+  "pv_sum": {
+    "title": "Sum over M=4 (Σ)",
+    "tag": "Aggregation",
+    "desc": "Cộng dồn đóng góp từ các nhánh được kích hoạt.",
+    "shape": "B×N×C",
+    "detail": "delta = Σ_m α_m · b_m"
+  },
+  "pv_sc": {
+    "title": "Scale (η/r)",
+    "tag": "Scaling",
+    "desc": "Nhân hệ số tỉ lệ eta/rank = 16/8 = 2.0.",
+    "shape": "B×N×C",
+    "detail": "(η / r) · delta"
+  },
+  "pv_add": {
+    "title": "Residual Add (+)",
+    "tag": "Merge",
+    "desc": "Cộng phần hiệu chỉnh vào h_flat ban đầu.",
+    "shape": "B×N×C",
+    "detail": "h_flat + (η/r) · delta"
+  },
+  "pv_out": {
+    "title": "Reshape 2D Output",
+    "tag": "Output",
+    "desc": "Đưa chuỗi tokens về lại bản đồ 2D f3' hoặc f4'.",
+    "shape": "B×N×C → B×C×H'×W'",
+    "detail": "permute(0,2,1).view(B,C,H',W')"
+  },
+  "pt_in": {
+    "title": "z_text Input",
+    "tag": "Input",
+    "desc": "Chuỗi đặc trưng văn bản đầu vào cho Text Bank.",
+    "shape": "B×L×768",
+    "detail": "L = 24"
+  },
+  "pt_ln": {
+    "title": "LayerNorm",
+    "tag": "Norm",
+    "desc": "Chuẩn hóa token văn bản trước khi qua M=4 adapters.",
+    "shape": "B×L×768 → B×L×768",
+    "detail": "LayerNorm(768)"
+  },
+  "pt_a": {
+    "title": "M=4 Parallel Linear A",
+    "tag": "Adapter Down",
+    "desc": "4 lớp Linear chiếu từ 768 xuống rank=8.",
+    "shape": "B×L×768 → 4 × (B×L×8)",
+    "detail": "Linear(768 → 8, bias=False)"
+  },
+  "pt_b": {
+    "title": "M=4 Parallel Linear B",
+    "tag": "Adapter Up",
+    "desc": "4 lớp Linear chiếu ngược về 768 (khởi tạo 0).",
+    "shape": "B×L×8 → 4 × (B×L×768)",
+    "detail": "Linear(8 → 768, zero-init)"
+  },
+  "pt_mul": {
+    "title": "Weighting (⊗ α_m)",
+    "tag": "Gating",
+    "desc": "Nhân đầu ra từng nhánh m với trọng số α[:, m].",
+    "shape": "B×L×768 ⊗ B×1×1",
+    "detail": "w_m * b_m"
+  },
+  "pt_alpha": {
+    "title": "Routing Slice α[:, m]",
+    "tag": "Weight",
+    "desc": "Trọng số thưa từ Router.",
+    "shape": "B×1×1",
+    "detail": "alpha[:, m].view(-1, 1, 1)"
+  },
+  "pt_sum": {
+    "title": "Sum over M=4 (Σ)",
+    "tag": "Aggregation",
+    "desc": "Tổng hợp các nhánh adapter được chọn.",
+    "shape": "B×L×768",
+    "detail": "delta = Σ_m α_m · b_m"
+  },
+  "pt_sc": {
+    "title": "Scale (η/r)",
+    "tag": "Scaling",
+    "desc": "Nhân hệ số eta/rank = 2.0.",
+    "shape": "B×L×768",
+    "detail": "(η / r) · delta"
+  },
+  "pt_add": {
+    "title": "Residual Add (+)",
+    "tag": "Merge",
+    "desc": "Cộng phần hiệu chỉnh vào z_text ban đầu.",
+    "shape": "B×L×768",
+    "detail": "t' = t + (η/r) · delta"
+  },
+  "pt_out": {
+    "title": "Adapted Text t'",
+    "tag": "Output",
+    "desc": "Đặc trưng văn bản đã thích nghi, đưa vào RegionBridge.",
+    "shape": "B×L×768",
+    "detail": "t'"
+  },
+  "rb_tin": {
+    "title": "Adapted Text t'",
+    "tag": "Input",
+    "desc": "Đặc trưng văn bản từ PairAdapter.",
+    "shape": "B×L×768",
+    "detail": "Dùng tạo Region Queries Q và làm K,V cho Cross-Attn"
+  },
+  "rb_tpool": {
+    "title": "Mean Pool",
+    "tag": "Pooling",
+    "desc": "Lấy trung bình chuỗi token văn bản thành 1 vector đại diện.",
+    "shape": "B×L×768 → B×768",
+    "detail": "t_prime.mean(1)"
+  },
+  "rb_wq": {
+    "title": "Linear Query Proj",
+    "tag": "Projection",
+    "desc": "Chiếu vector câu 768 chiều thành R×D tham số query.",
+    "shape": "B×768 → B×(R·D)",
+    "detail": "Linear(768 → R×192)"
+  },
+  "rb_q": {
+    "title": "Reshape Q",
+    "tag": "Shape Op",
+    "desc": "Tách thành R vector truy vấn vùng không gian (R=12 cho f3, R=6 cho f4).",
+    "shape": "B×(R·D) → B×R×192",
+    "detail": "view(B, R, D)"
+  },
+  "rb_vin": {
+    "title": "Visual Input F_in",
+    "tag": "Input",
+    "desc": "Đặc trưng f3' (384 ch) hoặc f4' (768 ch) từ PairAdapter.",
+    "shape": "B×C×H'×W'",
+    "detail": "Đi vào nhánh chính và nhánh residual"
+  },
+  "rb_wf": {
+    "title": "Conv 1×1 (C→D)",
+    "tag": "Projection",
+    "desc": "Nén số kênh từ C (384/768) về D=192.",
+    "shape": "B×C×H'×W' → B×192×H'×W'",
+    "detail": "Conv2d(C, 192, k=1)"
+  },
+  "rb_z": {
+    "title": "Flatten + Permute",
+    "tag": "Shape Op",
+    "desc": "Trải phẳng lưới H'×W' thành N vị trí không gian.",
+    "shape": "B×192×H'×W' → B×N×192",
+    "detail": "N = H' × W'"
+  },
+  "rb_zln": {
+    "title": "LayerNorm",
+    "tag": "Norm",
+    "desc": "Chuẩn hóa Z trước khi tính độ tương đồng gán vùng.",
+    "shape": "B×N×192 → B×N×192",
+    "detail": "LayerNorm(192)"
+  },
+  "rb_assign": {
+    "title": "Soft Assignment (A)",
+    "tag": "Attention Map",
+    "desc": "Tính ma trận gán mềm giữa R vùng truy vấn Q và N vị trí ảnh Z_ln.",
+    "shape": "Q: B×R×D, Z_ln: B×N×D → A: B×R×N",
+    "detail": "softmax(Q · Z_lnᵀ / √D, dim=-1)"
+  },
+  "rb_agg": {
+    "title": "Region Aggregation (A·Z)",
+    "tag": "MatMul",
+    "desc": "Gom đặc trưng ảnh Z vào R token vùng G theo trọng số A.",
+    "shape": "A: B×R×N, Z: B×N×D → G: B×R×192",
+    "detail": "torch.bmm(A, Z)"
+  },
+  "rb_ref2": {
+    "title": "RefinementBlock ×2",
+    "tag": "Refinement",
+    "desc": "Chạy tuần tự 2 khối RefinementBlock (vẽ chi tiết bên dưới).",
+    "shape": "G: B×R×192 → B×R×192",
+    "detail": "Xem khung RefinementBlock bên dưới"
+  },
+  "rb_back": {
+    "title": "Spatial Back-Proj (Aᵀ·G)",
+    "tag": "MatMul",
+    "desc": "Chiếu ngược R token vùng đã tinh chỉnh về lại N vị trí không gian.",
+    "shape": "Aᵀ: B×N×R, G: B×R×D → B×N×192",
+    "detail": "torch.bmm(A.transpose(1,2), G)"
+  },
+  "rb_resh": {
+    "title": "Reshape 2D",
+    "tag": "Shape Op",
+    "desc": "Khôi phục bản đồ 2D H'×W'.",
+    "shape": "B×N×192 → B×192×H'×W'",
+    "detail": "permute(0,2,1).view(B,D,H',W')"
+  },
+  "rb_outp": {
+    "title": "Out Conv 1×1 (Zero-Init)",
+    "tag": "Projection",
+    "desc": "Chiếu từ D=192 về lại C kênh (384 hoặc 768), khởi tạo 0.",
+    "shape": "B×192×H'×W' → B×C×H'×W'",
+    "detail": "Conv2d(192, C, k=1), zero-init"
+  },
+  "rb_gam": {
+    "title": "Learnable Scale ×γ",
+    "tag": "Scaling",
+    "desc": "Nhân với tham số vô hướng học được γ (khởi tạo 0.1).",
+    "shape": "B×C×H'×W'",
+    "detail": "γ · delta (init γ=0.1)"
+  },
+  "rb_add": {
+    "title": "Residual Add (+)",
+    "tag": "Merge",
+    "desc": "Cộng phần tinh chỉnh vào F_in ban đầu.",
+    "shape": "B×C×H'×W'",
+    "detail": "F_in + γ · delta"
+  },
+  "rb_out": {
+    "title": "RegionBridge Output",
+    "tag": "Output",
+    "desc": "Đặc trưng f3'' hoặc f4'' đã được tinh chỉnh theo vùng ngữ nghĩa.",
+    "shape": "B×C×H'×W'",
+    "detail": "Đưa vào MRSegDecoder"
+  },
+  "rf_in": {
+    "title": "Region Tokens G",
+    "tag": "Input",
+    "desc": "R token vùng đầu vào của RefinementBlock.",
+    "shape": "B×R×192",
+    "detail": "R=12 (f3) hoặc R=6 (f4)"
+  },
+  "rf_ln1": {
+    "title": "LayerNorm (Self)",
+    "tag": "Norm",
+    "desc": "Pre-LN trước Self-Attention.",
+    "shape": "B×R×192",
+    "detail": "LayerNorm(192)"
+  },
+  "rf_sa": {
+    "title": "Multi-Head Self-Attn",
+    "tag": "Self-Attention",
+    "desc": "Các vùng không gian trao đổi ngữ cảnh với nhau (4 heads).",
+    "shape": "B×R×192 → B×R×192",
+    "detail": "MultiheadAttention(192, 4H)"
+  },
+  "rf_add1": {
+    "title": "Residual Add (+)",
+    "tag": "Merge",
+    "desc": "Cộng skip quanh Self-Attention.",
+    "shape": "B×R×192",
+    "detail": "g + self_attn(LN(g))"
+  },
+  "rf_ln2": {
+    "title": "LayerNorm (Cross)",
+    "tag": "Norm",
+    "desc": "Pre-LN trước Cross-Attention.",
+    "shape": "B×R×192",
+    "detail": "LayerNorm(192)"
+  },
+  "rf_tin": {
+    "title": "Adapted Text t'",
+    "tag": "Input",
+    "desc": "Chuỗi token văn bản làm ngữ cảnh cho Cross-Attention.",
+    "shape": "B×L×768",
+    "detail": "L = 24"
+  },
+  "rf_kv": {
+    "title": "Linear KV Proj",
+    "tag": "Projection",
+    "desc": "Chiếu t' từ 768 về 192 chiều làm Key và Value.",
+    "shape": "B×L×768 → B×L×192",
+    "detail": "Linear(768 → 192)"
+  },
+  "rf_ca": {
+    "title": "Multi-Head Cross-Attn",
+    "tag": "Cross-Attention",
+    "desc": "Mỗi token vùng G đối chiếu với toàn bộ token văn bản t' (4 heads).",
+    "shape": "Q: B×R×192, KV: B×L×192 → B×R×192",
+    "detail": "MultiheadAttention(192, 4H)"
+  },
+  "rf_add2": {
+    "title": "Residual Add (+)",
+    "tag": "Merge",
+    "desc": "Cộng skip quanh Cross-Attention.",
+    "shape": "B×R×192",
+    "detail": "g + cross_attn(LN(g), kv, kv)"
+  },
+  "rf_ln3": {
+    "title": "LayerNorm (FFN)",
+    "tag": "Norm",
+    "desc": "Pre-LN trước mạng FFN.",
+    "shape": "B×R×192",
+    "detail": "LayerNorm(192)"
+  },
+  "rf_fc1": {
+    "title": "FFN Linear Expand",
+    "tag": "FFN",
+    "desc": "Mở rộng chiều ẩn gấp 4 lần (192 → 768).",
+    "shape": "B×R×192 → B×R×768",
+    "detail": "Linear(192 → 768)"
+  },
+  "rf_gelu": {
+    "title": "GELU Activation",
+    "tag": "Activation",
+    "desc": "Hàm kích hoạt phi tuyến GELU.",
+    "shape": "B×R×768",
+    "detail": "GELU"
+  },
+  "rf_fc2": {
+    "title": "FFN Linear Proj",
+    "tag": "FFN",
+    "desc": "Thu gọn chiều ẩn về lại 192.",
+    "shape": "B×R×768 → B×R×192",
+    "detail": "Linear(768 → 192)"
+  },
+  "rf_add3": {
+    "title": "Residual Add (+)",
+    "tag": "Merge",
+    "desc": "Cộng skip quanh FFN.",
+    "shape": "B×R×192",
+    "detail": "g + FFN(LN(g))"
+  },
+  "rf_out": {
+    "title": "Refined Tokens G",
+    "tag": "Output",
+    "desc": "Đầu ra của 1 RefinementBlock.",
+    "shape": "B×R×192",
+    "detail": "Chuyển sang block kế tiếp hoặc Back-Projection"
+  },
+  "dc_f4": {
+    "title": "f4'' Input",
+    "tag": "Input",
+    "desc": "Đặc trưng sâu nhất sau RegionBridge (f4).",
+    "shape": "B×768×H/32×W/32",
+    "detail": "Đầu vào tầng giải mã đầu tiên"
+  },
+  "dc_p4": {
+    "title": "Proj4 Conv 1×1",
+    "tag": "Projection",
+    "desc": "Giảm số kênh từ 768 xuống 192.",
+    "shape": "B×768×H/32×W/32 → B×192×H/32×W/32",
+    "detail": "Conv2d(768, 192, k=1)"
+  },
+  "dc_up1": {
+    "title": "Bilinear Up 2×",
+    "tag": "Upsampling",
+    "desc": "Phóng đại 2× từ H/32 lên H/16.",
+    "shape": "B×192×H/32×W/32 → B×192×H/16×W/16",
+    "detail": "Upsample(scale=2, bilinear)"
+  },
+  "dc_f3": {
+    "title": "f3'' Input",
+    "tag": "Input",
+    "desc": "Đặc trưng sau RegionBridge (f3).",
+    "shape": "B×384×H/16×W/16",
+    "detail": "Skip mức H/16"
+  },
+  "dc_p3": {
+    "title": "Proj3 Conv 1×1",
+    "tag": "Projection",
+    "desc": "Giảm số kênh từ 384 xuống 192.",
+    "shape": "B×384×H/16×W/16 → B×192×H/16×W/16",
+    "detail": "Conv2d(384, 192, k=1)"
+  },
+  "dc_add1": {
+    "title": "Stage 1 Add (+)",
+    "tag": "Merge",
+    "desc": "Cộng trực tiếp nhánh upsample và proj3(f3'') tạo x1.",
+    "shape": "B×192×H/16×W/16",
+    "detail": "x1 = up(proj4(f4'')) + proj3(f3'')"
+  },
+  "dc_up2": {
+    "title": "Bilinear Up 2×",
+    "tag": "Upsampling",
+    "desc": "Phóng đại x1 từ H/16 lên H/8.",
+    "shape": "B×192×H/8×W/8",
+    "detail": "Upsample(scale=2, bilinear)"
+  },
+  "dc_f2": {
+    "title": "f2 Input",
+    "tag": "Input",
+    "desc": "Đặc trưng ConvNeXt Stage 1 (đã có sẵn 192 kênh, không cần proj).",
+    "shape": "B×192×H/8×W/8",
+    "detail": "Skip mức H/8"
+  },
+  "dc_gf2": {
+    "title": "GatedFuse (x2)",
+    "tag": "Skip Fusion",
+    "desc": "Hòa trộn có cổng giữa up(x1) và f2 (chi tiết ở khung dưới).",
+    "shape": "B×192×H/8×W/8",
+    "detail": "x2 = gated2(up(x1), f2)"
+  },
+  "dc_up3": {
+    "title": "Bilinear Up 2×",
+    "tag": "Upsampling",
+    "desc": "Phóng đại x2 từ H/8 lên H/4.",
+    "shape": "B×192×H/4×W/4",
+    "detail": "Upsample(scale=2, bilinear)"
+  },
+  "dc_f1": {
+    "title": "f1 Input",
+    "tag": "Input",
+    "desc": "Đặc trưng ConvNeXt Stage 0.",
+    "shape": "B×96×H/4×W/4",
+    "detail": "Skip mức H/4"
+  },
+  "dc_p1": {
+    "title": "Proj1 Conv 1×1",
+    "tag": "Projection",
+    "desc": "Mở rộng f1 từ 96 lên 192 kênh.",
+    "shape": "B×96×H/4×W/4 → B×192×H/4×W/4",
+    "detail": "Conv2d(96, 192, k=1)"
+  },
+  "dc_gf1": {
+    "title": "GatedFuse (x3)",
+    "tag": "Skip Fusion",
+    "desc": "Hòa trộn có cổng giữa up(x2) và proj1(f1).",
+    "shape": "B×192×H/4×W/4",
+    "detail": "x3 = gated1(up(x2), proj1(f1))"
+  },
+  "dc_up4": {
+    "title": "Bilinear Up 2×",
+    "tag": "Upsampling",
+    "desc": "Phóng đại x3 từ H/4 lên H/2.",
+    "shape": "B×192×H/2×W/2",
+    "detail": "Upsample(scale=2, bilinear)"
+  },
+  "dc_s1": {
+    "title": "skip1 Input",
+    "tag": "Input",
+    "desc": "Đặc trưng nông từ MedImageAdapter stem_half.",
+    "shape": "B×32×H/2×W/2",
+    "detail": "Skip mức H/2"
+  },
+  "dc_gfs1": {
+    "title": "GatedFuse (x4)",
+    "tag": "Skip Fusion",
+    "desc": "Chiếu skip1 (32→192) và hòa trộn có cổng tạo x4.",
+    "shape": "B×192×H/2×W/2",
+    "detail": "x4 = gated_skip1(up(x3), skip1)"
+  },
+  "dc_up5": {
+    "title": "Bilinear Up 2×",
+    "tag": "Upsampling",
+    "desc": "Phóng đại x4 từ H/2 lên độ phân giải gốc H×W.",
+    "shape": "B×192×H×W",
+    "detail": "Upsample(scale=2, bilinear)"
+  },
+  "dc_s2": {
+    "title": "skip2 Input",
+    "tag": "Input",
+    "desc": "Đặc trưng nông từ MedImageAdapter stem_full.",
+    "shape": "B×16×H×W",
+    "detail": "Skip mức H×W"
+  },
+  "dc_gfs2": {
+    "title": "GatedFuse (x5)",
+    "tag": "Skip Fusion",
+    "desc": "Chiếu skip2 (16→192) và hòa trộn có cổng tạo x5.",
+    "shape": "B×192×H×W",
+    "detail": "x5 = gated_skip2(up(x4), skip2)"
+  },
+  "dc_coarse": {
+    "title": "Coarse Head Conv 1×1",
+    "tag": "Prediction",
+    "desc": "Chiếu trực tiếp x5 về 1 kênh logit thô.",
+    "shape": "B×192×H×W → B×1×H×W",
+    "detail": "Conv2d(192, 1, k=1)"
+  },
+  "dc_ddw": {
+    "title": "Detail DW Conv 3×3",
+    "tag": "Refinement",
+    "desc": "Tích chập 3×3 theo từng kênh tinh chỉnh biên chi tiết.",
+    "shape": "B×192×H×W → B×192×H×W",
+    "detail": "Conv2d(192, 192, k=3, pad=1, groups=192)"
+  },
+  "dc_dhead": {
+    "title": "Detail Head Conv 1×1",
+    "tag": "Prediction",
+    "desc": "Chiếu nhánh chi tiết về 1 kênh logit.",
+    "shape": "B×192×H×W → B×1×H×W",
+    "detail": "Conv2d(192, 1, k=1)"
+  },
+  "dc_hadd": {
+    "title": "Head Add (+)",
+    "tag": "Merge",
+    "desc": "Cộng nhánh thô và nhánh chi tiết để tạo logit cuối cùng.",
+    "shape": "B×1×H×W",
+    "detail": "pred = coarse + detail"
+  },
+  "dc_out": {
+    "title": "Pred Logits",
+    "tag": "Output",
+    "desc": "Bản đồ logit phân đoạn đầu ra.",
+    "shape": "B×1×H×W",
+    "detail": "Raw logits"
+  },
+  "gf_xup": {
+    "title": "Upsampled x_up",
+    "tag": "Input",
+    "desc": "Đặc trưng đã upsample 2× từ tầng giải mã trước.",
+    "shape": "B×192×H'×W'",
+    "detail": "x_up"
+  },
+  "gf_skip": {
+    "title": "Skip f_skip",
+    "tag": "Input",
+    "desc": "Đặc trưng skip cùng độ phân giải.",
+    "shape": "B×C_s×H'×W'",
+    "detail": "C_s ∈ {192, 32, 16}"
+  },
+  "gf_sproj": {
+    "title": "Skip Proj (1×1 / Id)",
+    "tag": "Projection",
+    "desc": "Nếu C_s ≠ 192 thì dùng Conv 1×1 đưa về 192 kênh; ngược lại dùng Identity.",
+    "shape": "B×C_s×H'×W' → B×192×H'×W'",
+    "detail": "f = skip_proj(f_skip)"
+  },
+  "gf_cat": {
+    "title": "Concatenation",
+    "tag": "Merge",
+    "desc": "Ghép x_up và f theo chiều kênh.",
+    "shape": "B×384×H'×W'",
+    "detail": "torch.cat([x_up, f], dim=1)"
+  },
+  "gf_gconv": {
+    "title": "Gate Conv 1×1 (Zero-Init)",
+    "tag": "Projection",
+    "desc": "Tính bản đồ cổng điều tiết theo từng pixel và kênh (khởi tạo 0).",
+    "shape": "B×384×H'×W' → B×192×H'×W'",
+    "detail": "Conv2d(384, 192, k=1), zero-init"
+  },
+  "gf_tanh": {
+    "title": "Tanh Activation",
+    "tag": "Activation",
+    "desc": "Ép giá trị cổng vào khoảng (-1, 1) để có thể khuếch đại hoặc triệt tiêu skip.",
+    "shape": "B×192×H'×W'",
+    "detail": "gate = tanh(gate_conv(...))"
+  },
+  "gf_mul": {
+    "title": "Element-wise Multiply (⊗)",
+    "tag": "Gating",
+    "desc": "Điều chế đặc trưng skip theo cổng gate.",
+    "shape": "B×192×H'×W'",
+    "detail": "f ⊗ gate"
+  },
+  "gf_add1": {
+    "title": "Skip Residual Add (+)",
+    "tag": "Merge",
+    "desc": "Cộng phần điều chế vào f gốc tạo f_tilde.",
+    "shape": "B×192×H'×W'",
+    "detail": "f_tilde = f + f ⊗ gate"
+  },
+  "gf_add2": {
+    "title": "Fusion Add (+)",
+    "tag": "Merge",
+    "desc": "Cộng f_tilde vào nhánh upsample x_up.",
+    "shape": "B×192×H'×W'",
+    "detail": "out = x_up + f_tilde"
+  },
+  "gf_out": {
+    "title": "Fused Output",
+    "tag": "Output",
+    "desc": "Đặc trưng sau hòa trộn có cổng.",
+    "shape": "B×192×H'×W'",
+    "detail": "Chuyển sang tầng kế tiếp"
+  }
+};
+
+    const VIEW_STEPS = {
+  "overview": [
+    {
+      "label": "1. Inputs",
+      "ids": [
+        "ov_img",
+        "ov_txt_in"
+      ],
+      "focus": "ov_img"
+    },
+    {
+      "label": "2. MedAdapter",
+      "ids": [
+        "ov_med",
+        "ov_card_med"
+      ],
+      "focus": "ov_med"
+    },
+    {
+      "label": "3. Encoders",
+      "ids": [
+        "ov_vis",
+        "ov_txt_enc"
+      ],
+      "focus": "ov_vis"
+    },
+    {
+      "label": "4. Routing",
+      "ids": [
+        "ov_router",
+        "ov_pair",
+        "ov_card_route"
+      ],
+      "focus": "ov_pair"
+    },
+    {
+      "label": "5. RegionBridge",
+      "ids": [
+        "ov_rb3",
+        "ov_rb4",
+        "ov_card_rb"
+      ],
+      "focus": "ov_rb3"
+    },
+    {
+      "label": "6. Decoder",
+      "ids": [
+        "ov_dec",
+        "ov_out",
+        "ov_card_dec"
+      ],
+      "focus": "ov_dec"
+    }
+  ],
+  "med_adapter": [
+    {
+      "label": "1. Grayscale→I3",
+      "ids": [
+        "ma_in",
+        "ma_rep",
+        "ma_c1",
+        "ma_dw",
+        "ma_gn",
+        "ma_c2",
+        "ma_add",
+        "ma_i3"
+      ],
+      "focus": "ma_add"
+    },
+    {
+      "label": "2. Stem Skips",
+      "ids": [
+        "ma_i3",
+        "ma_stem1",
+        "ma_stem2"
+      ],
+      "focus": "ma_stem1"
+    },
+    {
+      "label": "3. Vision LoRA",
+      "ids": [
+        "lv_in",
+        "lv_orig",
+        "lv_a",
+        "lv_dw",
+        "lv_b",
+        "lv_sc",
+        "lv_add"
+      ],
+      "focus": "lv_dw"
+    },
+    {
+      "label": "4. Text LoRA",
+      "ids": [
+        "lt_in",
+        "lt_orig",
+        "lt_a",
+        "lt_b",
+        "lt_sc",
+        "lt_add"
+      ],
+      "focus": "lt_a"
+    }
+  ],
+  "routing": [
+    {
+      "label": "1. Router",
+      "ids": [
+        "rt_f4",
+        "rt_txt",
+        "rt_vpool",
+        "rt_tpool",
+        "rt_cat",
+        "rt_lin",
+        "rt_soft",
+        "rt_topk",
+        "rt_out"
+      ],
+      "focus": "rt_topk"
+    },
+    {
+      "label": "2. Visual Bank",
+      "ids": [
+        "pv_in",
+        "pv_flat",
+        "pv_ln",
+        "pv_a",
+        "pv_dw",
+        "pv_b",
+        "pv_mul",
+        "pv_alpha",
+        "pv_sum",
+        "pv_sc",
+        "pv_add",
+        "pv_out"
+      ],
+      "focus": "pv_dw"
+    },
+    {
+      "label": "3. Text Bank",
+      "ids": [
+        "pt_in",
+        "pt_ln",
+        "pt_a",
+        "pt_b",
+        "pt_mul",
+        "pt_alpha",
+        "pt_sum",
+        "pt_sc",
+        "pt_add",
+        "pt_out"
+      ],
+      "focus": "pt_a"
+    }
+  ],
+  "region_bridge": [
+    {
+      "label": "1. Queries & Z",
+      "ids": [
+        "rb_tin",
+        "rb_tpool",
+        "rb_wq",
+        "rb_q",
+        "rb_vin",
+        "rb_wf",
+        "rb_z",
+        "rb_zln"
+      ],
+      "focus": "rb_q"
+    },
+    {
+      "label": "2. Soft Assign",
+      "ids": [
+        "rb_assign",
+        "rb_agg",
+        "rb_ref2"
+      ],
+      "focus": "rb_assign"
+    },
+    {
+      "label": "3. Self & Cross",
+      "ids": [
+        "rf_in",
+        "rf_ln1",
+        "rf_sa",
+        "rf_add1",
+        "rf_ln2",
+        "rf_tin",
+        "rf_kv",
+        "rf_ca",
+        "rf_add2"
+      ],
+      "focus": "rf_ca"
+    },
+    {
+      "label": "4. FFN",
+      "ids": [
+        "rf_ln3",
+        "rf_fc1",
+        "rf_gelu",
+        "rf_fc2",
+        "rf_add3",
+        "rf_out"
+      ],
+      "focus": "rf_fc1"
+    },
+    {
+      "label": "5. Back-Proj",
+      "ids": [
+        "rb_back",
+        "rb_resh",
+        "rb_outp",
+        "rb_gam",
+        "rb_add",
+        "rb_out"
+      ],
+      "focus": "rb_back"
+    }
+  ],
+  "decoder": [
+    {
+      "label": "1. Stage 1-2",
+      "ids": [
+        "dc_f4",
+        "dc_p4",
+        "dc_up1",
+        "dc_f3",
+        "dc_p3",
+        "dc_add1",
+        "dc_up2",
+        "dc_f2",
+        "dc_gf2"
+      ],
+      "focus": "dc_add1"
+    },
+    {
+      "label": "2. Stage 3-5",
+      "ids": [
+        "dc_up3",
+        "dc_f1",
+        "dc_p1",
+        "dc_gf1",
+        "dc_up4",
+        "dc_s1",
+        "dc_gfs1",
+        "dc_up5",
+        "dc_s2",
+        "dc_gfs2"
+      ],
+      "focus": "dc_gfs2"
+    },
+    {
+      "label": "3. Dual Head",
+      "ids": [
+        "dc_coarse",
+        "dc_ddw",
+        "dc_dhead",
+        "dc_hadd",
+        "dc_out"
+      ],
+      "focus": "dc_hadd"
+    },
+    {
+      "label": "4. GatedFuse",
+      "ids": [
+        "gf_xup",
+        "gf_skip",
+        "gf_sproj",
+        "gf_cat",
+        "gf_gconv",
+        "gf_tanh",
+        "gf_mul",
+        "gf_add1",
+        "gf_add2",
+        "gf_out"
+      ],
+      "focus": "gf_gconv"
+    }
+  ]
+};
+
+    const DEFAULT_FOCUS = {"overview": "ov_rb3", "med_adapter": "ma_add", "routing": "rt_topk", "region_bridge": "rb_assign", "decoder": "gf_gconv"};
+
+    let activeView = "overview";
+    let currentStep = -1;
+    let scale = 1, tx = 0, ty = 0;
+    let dragging = false, startX = 0, startY = 0;
+    const canvasWrap = document.getElementById("canvasWrap");
+
+    function getActiveSvg() { return document.getElementById(`svg-${activeView}`); }
+    function updateTransform() {
+      const vp = getActiveSvg().querySelector(".viewport");
+      if (vp) vp.setAttribute("transform", `translate(${tx}, ${ty}) scale(${scale})`);
+    }
+    function zoomBy(factor) { scale = Math.min(2.8, Math.max(0.45, scale * factor)); updateTransform(); }
+    function resetView() { scale = 1; tx = 0; ty = 0; updateTransform(); }
+
+    function switchView(view) {
+      activeView = view;
+      document.querySelectorAll(".diagram-svg").forEach(el => el.classList.remove("active"));
+      document.getElementById(`svg-${view}`).classList.add("active");
+      document.querySelectorAll(".tab-btn").forEach(el => el.classList.remove("active"));
+      document.getElementById(`tab-${view}`).classList.add("active");
+      clearWalkthrough();
+      resetView();
+      selectNode(DEFAULT_FOCUS[view] || "ov_img");
+    }
+
+    canvasWrap.addEventListener("wheel", (e) => { e.preventDefault(); zoomBy(e.deltaY < 0 ? 1.09 : 0.91); }, { passive: false });
+    canvasWrap.addEventListener("mousedown", (e) => {
+      if (e.target.closest(".node-group") || e.target.closest(".step-pill")) return;
+      dragging = true; startX = e.clientX - tx; startY = e.clientY - ty;
+    });
+    window.addEventListener("mousemove", (e) => {
+      if (!dragging) return;
+      tx = e.clientX - startX; ty = e.clientY - startY; updateTransform();
+    });
+    window.addEventListener("mouseup", () => { dragging = false; });
+
+    function selectNode(id) {
+      getActiveSvg().querySelectorAll(".node-group").forEach(el => {
+        el.classList.remove("active", "dimmed");
+        if (el.dataset.id === id) el.classList.add("active");
+      });
+      renderInspector(id);
+    }
+
+    function renderInspector(id) {
+      const info = NODE_INFO[id];
+      if (!info) return;
+      document.getElementById("insTitle").textContent = info.title;
+      document.getElementById("insTag").textContent = info.tag;
+      document.getElementById("insDesc").textContent = info.desc;
+      document.getElementById("insShape").textContent = info.shape;
+      document.getElementById("insDetail").textContent = info.detail;
+    }
+
+    function applyStep() {
+      const steps = VIEW_STEPS[activeView];
+      if (currentStep < 0) { clearWalkthrough(); return; }
+      const st = steps[currentStep];
+      document.getElementById("stepLabel").textContent = st.label;
+      getActiveSvg().querySelectorAll(".node-group").forEach(el => {
+        const hit = st.ids.includes(el.dataset.id);
+        el.classList.toggle("active", hit);
+        el.classList.toggle("dimmed", !hit);
+      });
+      renderInspector(st.focus);
+    }
+
+    function nextStep() { const steps = VIEW_STEPS[activeView]; currentStep = (currentStep + 1) % steps.length; applyStep(); }
+    function prevStep() { const steps = VIEW_STEPS[activeView]; currentStep = currentStep <= 0 ? steps.length - 1 : currentStep - 1; applyStep(); }
+    function clearWalkthrough() {
+      currentStep = -1;
+      document.getElementById("stepLabel").textContent = "All Blocks";
+      getActiveSvg().querySelectorAll(".node-group").forEach(el => el.classList.remove("active", "dimmed"));
+    }
+    function toggleTheme() { document.body.classList.toggle("dark"); }
+    function exportSvg() {
+      const clone = getActiveSvg().cloneNode(true);
+      clone.querySelector(".viewport").removeAttribute("transform");
+      const data = new XMLSerializer().serializeToString(clone);
+      const blob = new Blob([data], { type: "image/svg+xml;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = `mrseg-${activeView}.svg`; a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function escXml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function exportDrawio() {
+      const svgs = Array.from(document.querySelectorAll("svg.diagram-svg"));
+      const diagrams = svgs.map((svgEl, tabIdx) => {
+        const id = svgEl.id.replace("svg-", "");
+        const tabBtn = document.getElementById(`tab-${id}`);
+        const name = tabBtn ? tabBtn.textContent.trim() : `Page ${tabIdx + 1}`;
+        const cells = ['<mxCell id="0"/>', '<mxCell id="1" parent="0"/>'];
+        let cid = 2;
+
+        svgEl.querySelectorAll(".node-group").forEach(g => {
+          const rect = g.querySelector("rect.node-box");
+          const circle = g.querySelector("circle.node-box");
+          const texts = Array.from(g.querySelectorAll("text")).map(t => t.textContent.trim()).filter(Boolean);
+          const label = texts.join("<br>");
+          if (rect) {
+            const x = rect.getAttribute("x"), y = rect.getAttribute("y");
+            const w = rect.getAttribute("width"), h = rect.getAttribute("height");
+            const fill = rect.getAttribute("fill") || "#ffffff";
+            const stroke = rect.getAttribute("stroke") || "#000000";
+            const sw = rect.getAttribute("stroke-width") || "1.5";
+            const firstTxt = g.querySelector("text");
+            const fc = (firstTxt && firstTxt.getAttribute("fill")) || "#111827";
+            const style = `rounded=1;whiteSpace=wrap;html=1;fillColor=${fill};strokeColor=${stroke};strokeWidth=${sw};fontColor=${fc};fontSize=11;`;
+            cells.push(`<mxCell id="${cid++}" value="${escXml(label)}" style="${style}" vertex="1" parent="1"><mxGeometry x="${x}" y="${y}" width="${w}" height="${h}" as="geometry"/></mxCell>`);
+          } else if (circle) {
+            const cx = parseFloat(circle.getAttribute("cx")), cy = parseFloat(circle.getAttribute("cy")), r = parseFloat(circle.getAttribute("r"));
+            const fill = circle.getAttribute("fill") || "#ffffff";
+            const stroke = circle.getAttribute("stroke") || "#000000";
+            const sw = circle.getAttribute("stroke-width") || "1.5";
+            const firstTxt = g.querySelector("text");
+            const fc = (firstTxt && firstTxt.getAttribute("fill")) || "#111827";
+            const style = `ellipse;whiteSpace=wrap;html=1;fillColor=${fill};strokeColor=${stroke};strokeWidth=${sw};fontColor=${fc};fontSize=12;fontStyle=1;`;
+            cells.push(`<mxCell id="${cid++}" value="${escXml(label)}" style="${style}" vertex="1" parent="1"><mxGeometry x="${cx - r}" y="${cy - r}" width="${r * 2}" height="${r * 2}" as="geometry"/></mxCell>`);
+          }
+        });
+
+        svgEl.querySelectorAll(".viewport > path").forEach(p => {
+          const d = p.getAttribute("d") || "";
+          const nums = (d.match(/-?\d+(?:\.\d+)?/g) || []).map(Number);
+          if (nums.length < 4) return;
+          const pts = [];
+          for (let i = 0; i < nums.length - 1; i += 2) pts.push([nums[i], nums[i + 1]]);
+          const stroke = p.getAttribute("stroke") || "#4b5563";
+          const sw = p.getAttribute("stroke-width") || "1.5";
+          const dashed = p.getAttribute("stroke-dasharray") ? "dashed=1;" : "";
+          const style = `edgeStyle=orthogonalEdgeStyle;rounded=0;${dashed}strokeColor=${stroke};strokeWidth=${sw};endArrow=classic;`;
+          const src = `<mxPoint x="${pts[0][0]}" y="${pts[0][1]}" as="sourcePoint"/>`;
+          const tgt = `<mxPoint x="${pts[pts.length - 1][0]}" y="${pts[pts.length - 1][1]}" as="targetPoint"/>`;
+          const mids = pts.slice(1, -1).map(pt => `<mxPoint x="${pt[0]}" y="${pt[1]}"/>`).join("");
+          const arr = mids ? `<Array as="points">${mids}</Array>` : "";
+          cells.push(`<mxCell id="${cid++}" style="${style}" edge="1" parent="1"><mxGeometry relative="1" as="geometry">${src}${tgt}${arr}</mxGeometry></mxCell>`);
+        });
+
+        return `<diagram id="${escXml(id)}" name="${escXml(name)}"><mxGraphModel dx="1440" dy="780" grid="1" gridSize="10" page="1" pageWidth="1440" pageHeight="780"><root>${cells.join("")}</root></mxGraphModel></diagram>`;
+      });
+
+      const xml = `<mxfile host="app.diagrams.net" type="device">${diagrams.join("")}</mxfile>`;
+      const blob = new Blob([xml], { type: "application/xml;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = "mrseg-architecture.drawio"; a.click();
+      URL.revokeObjectURL(url);
+    }
+  </script>
+</body>
+</html>
