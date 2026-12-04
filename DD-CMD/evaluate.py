@@ -27,6 +27,8 @@ def get_args():
     parser.add_argument("--save_preds", action="store_true", help="save predicted masks as PNGs")
     parser.add_argument("--pred_dir", default="./predictions", type=str, help="output folder for masks")
     parser.add_argument("--threshold", default=0.5, type=float, help="binarization threshold")
+    parser.add_argument("--batch_size", default=32, type=int, help="evaluation batch size")
+    parser.add_argument("--num_workers", default=4, type=int, help="dataloader workers")
     return parser.parse_args()
 
 def _torch_load_ckpt(path: str):
@@ -68,7 +70,9 @@ def main():
         mode=mode,
         image_size=args.image_size,
     )
-    dl = DataLoader(ds, batch_size=1, shuffle=False, num_workers=0, pin_memory=True)
+    bs = 1 if cli.save_preds else cli.batch_size
+    nw = 0 if cli.save_preds else cli.num_workers
+    dl = DataLoader(ds, batch_size=bs, shuffle=False, num_workers=nw, pin_memory=True)
     model = CreateModel(args)
     ckpt = _torch_load_ckpt(cli.ckpt)
     state = ckpt["state_dict"] if isinstance(ckpt, dict) and "state_dict" in ckpt else ckpt

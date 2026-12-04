@@ -26,6 +26,7 @@ class CreateModel(pl.LightningModule):
         self.train_metrics = nn.ModuleDict(metrics_dict)
         self.val_metrics = deepcopy(self.train_metrics)
         self.test_metrics = deepcopy(self.train_metrics)
+        self._macro_acc = {s: [0.0, 0.0, 0] for s in ("train", "val", "test")}
         self.save_hyperparameters()
 
     def configure_optimizers(self):
@@ -79,6 +80,20 @@ class CreateModel(pl.LightningModule):
             if stage == "train":
                 self.log(name, step_metric, prog_bar=True)
 
+        preds_bin = (outputs["preds"] > 0.5).float()
+        targets_bin = outputs["y"].float()
+        dims = tuple(range(1, preds_bin.ndim))
+        inter = (preds_bin * targets_bin).sum(dim=dims)
+        pred_sum = preds_bin.sum(dim=dims)
+        tgt_sum = targets_bin.sum(dim=dims)
+        smooth = 1e-5
+        macro_dice = ((2.0 * inter + smooth) / (pred_sum + tgt_sum + smooth)).sum().item()
+        macro_iou = ((inter + smooth) / (pred_sum + tgt_sum - inter + smooth)).sum().item()
+        acc = self._macro_acc[stage]
+        acc[0] += macro_dice
+        acc[1] += macro_iou
+        acc[2] += preds_bin.size(0)
+
         return outputs["loss"].mean()
 
     def training_step_end(self, outputs):
@@ -103,6 +118,12 @@ class CreateModel(pl.LightningModule):
             epoch_metric = metrics[name].compute().item()
             metrics[name].reset()
             dic[stage + "_" + name] = epoch_metric
+
+        acc = self._macro_acc[stage]
+        n_samples = max(1, acc[2])
+        dic[stage + "_macro_dice"] = acc[0] / n_samples
+        dic[stage + "_macro_MIoU"] = acc[1] / n_samples
+        self._macro_acc[stage] = [0.0, 0.0, 0]
 
         if stage in ("val", "test"):
             dic[stage + "_score"] = 0.5 * dic[stage + "_dice"] + 0.5 * dic[stage + "_MIoU"]

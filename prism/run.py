@@ -9,6 +9,7 @@ import logging
 import math
 import os
 import random
+import sys
 import tempfile
 import time
 from contextlib import contextmanager
@@ -37,33 +38,34 @@ class ModelEMA:
     def __init__(self, model: nn.Module, decay: float = 0.995) -> None:
         self.decay = decay
         self.steps = 0
+        self._params: list[tuple[str, torch.Tensor]] = [
+            (name, p) for name, p in model.named_parameters() if p.requires_grad
+        ]
         self.shadow: dict[str, torch.Tensor] = {
-            name: p.detach().clone()
-            for name, p in model.named_parameters()
-            if p.requires_grad
+            name: p.detach().clone() for name, p in self._params
         }
+        self._shadow_list: list[torch.Tensor] = [self.shadow[name] for name, _ in self._params]
+        self._param_list: list[torch.Tensor] = [p for _, p in self._params]
 
     @torch.no_grad()
     def update(self, model: nn.Module) -> None:
         self.steps += 1
         d = min(self.decay, (1.0 + self.steps) / (10.0 + self.steps))
-        for name, p in model.named_parameters():
-            if p.requires_grad and name in self.shadow:
-                self.shadow[name].mul_(d).add_(p.detach(), alpha=1.0 - d)
+        if not self._shadow_list:
+            return
+        torch._foreach_mul_(self._shadow_list, d)
+        torch._foreach_add_(self._shadow_list, [p.detach() for p in self._param_list], alpha=1.0 - d)
 
     @contextmanager
     def apply_to(self, model: nn.Module):
-        backup: dict[str, torch.Tensor] = {}
-        for name, p in model.named_parameters():
-            if p.requires_grad and name in self.shadow:
-                backup[name] = p.detach().clone()
-                p.data.copy_(self.shadow[name])
+        backup = [p.detach().clone() for p in self._param_list]
+        for p, s in zip(self._param_list, self._shadow_list):
+            p.data.copy_(s)
         try:
             yield
         finally:
-            for name, p in model.named_parameters():
-                if name in backup:
-                    p.data.copy_(backup[name])
+            for p, b in zip(self._param_list, backup):
+                p.data.copy_(b)
 
 
 def set_seed(seed: int) -> None:
@@ -78,6 +80,21 @@ def load_config(path: str) -> dict:
         return yaml.safe_load(f)
 
 
+BAR_FORMAT = "{desc} |{bar:22}| {n_fmt}/{total_fmt} [{elapsed}<{remaining}, {rate_fmt}] {postfix}"
+
+
+class TqdmLoggingHandler(logging.StreamHandler):
+    """StreamHandler that writes via tqdm.write() so logs never collide with progress bars."""
+
+    def emit(self, record: logging.LogRecord) -> None:
+        try:
+            msg = self.format(record)
+            tqdm.write(msg, file=self.stream)
+            self.flush()
+        except Exception:
+            self.handleError(record)
+
+
 def setup_logger(log_path: Path) -> logging.Logger:
     log_path.parent.mkdir(parents=True, exist_ok=True)
     logger = logging.getLogger("prism")
@@ -87,7 +104,7 @@ def setup_logger(log_path: Path) -> logging.Logger:
     fmt_console = logging.Formatter("%(asctime)s - %(message)s", "%H:%M:%S")
     fmt_file = logging.Formatter("%(asctime)s - %(levelname)s - %(message)s")
 
-    ch = logging.StreamHandler()
+    ch = TqdmLoggingHandler(sys.stdout)
     ch.setFormatter(fmt_console)
     fh = logging.FileHandler(log_path, mode="w", encoding="utf-8")
     fh.setFormatter(fmt_file)
@@ -180,7 +197,14 @@ def evaluate(
     total_loss, count = 0.0, 0
     meter = SegmentationMetricMeter()
 
-    pbar = tqdm(loader, desc=desc, leave=False, dynamic_ncols=True)
+    pbar = tqdm(
+        loader,
+        desc=desc,
+        leave=False,
+        dynamic_ncols=True,
+        bar_format=BAR_FORMAT,
+        file=sys.stdout,
+    )
     for batch in pbar:
         images = batch["image"].to(device, non_blocking=True)
         masks = batch["mask"].to(device, non_blocking=True)
@@ -200,7 +224,9 @@ def evaluate(
         total_loss += loss.item() * bsz
         count += bsz
         cur = meter.compute()
-        pbar.set_postfix(loss=f"{total_loss / max(1, count):.4f}", dice=f"{cur['dice']:.4f}")
+        pbar.set_postfix_str(
+            f"loss={total_loss / max(1, count):.4f} | dice={cur['dice'] * 100:5.2f}% | gdice={cur['gdice'] * 100:5.2f}%"
+        )
 
     metrics = meter.compute()
     metrics["loss"] = total_loss / max(1, count)
@@ -217,9 +243,11 @@ def train_and_eval(cfg: dict, tag: str) -> None:
     best_ckpt = ckpt_dir / f"{dataset_name}_{tag}_best.pth"
 
     logger = setup_logger(out_root / "logs" / f"{dataset_name}_{tag}.log")
-    logger.info("=" * 84)
+    sep = "=" * 100
+    sub = "-" * 100
+    logger.info(sep)
     logger.info(f"  PRISM TRAINING | dataset={dataset_name} | tag={tag} | {datetime.now():%Y-%m-%d %H:%M:%S}")
-    logger.info("=" * 84)
+    logger.info(sub)
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     use_amp = bool(tcfg.get("amp", True)) and device.type == "cuda"
@@ -266,25 +294,32 @@ def train_and_eval(cfg: dict, tag: str) -> None:
         f"  Device: {device} | AMP: {use_amp} | EMA: {ema_decay if ema else 'off'} | "
         f"Trainable: {trainable_m:.2f}M | Frozen: {frozen_m:.2f}M"
     )
-    logger.info(f"  Samples: Train={len(train_loader.dataset)} | Val={len(val_loader.dataset)}")
-    logger.info("-" * 84)
+    logger.info(
+        f"  Samples: Train={len(train_loader.dataset)} | Val={len(val_loader.dataset)} | "
+        f"Epochs: {tcfg['epochs']} | Batch: {tcfg['batch_size']} | LR: {tcfg['lr']:.1e}"
+    )
+    logger.info(sep)
 
     best_score = 0.0
     no_improve = 0
     patience = int(tcfg.get("patience", 25))
     grad_clip = float(tcfg.get("grad_clip", 1.0))
+    total_epochs = int(tcfg["epochs"])
 
-    for epoch in range(1, tcfg["epochs"] + 1):
+    for epoch in range(1, total_epochs + 1):
         t0 = time.time()
         model.train()
-        tr_loss, tr_dice, tr_count = 0.0, 0.0, 0
+        tr_loss, tr_count = 0.0, 0
+        tr_meter = SegmentationMetricMeter()
         cur_lr = optimizer.param_groups[-1]["lr"]
 
         pbar = tqdm(
             train_loader,
-            desc=f"Epoch {epoch:03d}/{tcfg['epochs']} [Train]",
+            desc=f"Ep {epoch:03d}/{total_epochs:03d} [Train]",
             leave=False,
             dynamic_ncols=True,
+            bar_format=BAR_FORMAT,
+            file=sys.stdout,
         )
         for batch in pbar:
             images = batch["image"].to(device, non_blocking=True)
@@ -306,40 +341,44 @@ def train_and_eval(cfg: dict, tag: str) -> None:
                 ema.update(model)
 
             logits = outputs["logits"] if isinstance(outputs, dict) else outputs
-            dice, _ = compute_dice_iou(logits.detach(), masks)
+            tr_meter.update(logits.detach(), masks)
             bsz = images.size(0)
             tr_loss += loss.item() * bsz
-            tr_dice += dice * bsz
             tr_count += bsz
-            pbar.set_postfix(
-                loss=f"{tr_loss / max(1, tr_count):.4f}",
-                dice=f"{tr_dice / max(1, tr_count):.4f}",
-                lr=f"{cur_lr:.1e}",
+            cur_tr = tr_meter.compute()
+            pbar.set_postfix_str(
+                f"loss={tr_loss / max(1, tr_count):.4f} | dice={cur_tr['dice'] * 100:5.2f}% | "
+                f"iou={cur_tr['iou'] * 100:5.2f}% | lr={cur_lr:.2e}"
             )
 
         scheduler.step()
+        val_desc = f"Ep {epoch:03d}/{total_epochs:03d} [Val]  "
         if ema is not None:
             with ema.apply_to(model):
                 val_metrics = evaluate(
-                    model, val_loader, tokenizer, max_token_len, criterion, device,
-                    desc=f"Epoch {epoch:03d}/{tcfg['epochs']} [Val]  ",
+                    model, val_loader, tokenizer, max_token_len, criterion, device, desc=val_desc
                 )
         else:
             val_metrics = evaluate(
-                model, val_loader, tokenizer, max_token_len, criterion, device,
-                desc=f"Epoch {epoch:03d}/{tcfg['epochs']} [Val]  ",
+                model, val_loader, tokenizer, max_token_len, criterion, device, desc=val_desc
             )
 
         elapsed = time.time() - t0
+        tr_metrics = tr_meter.compute()
         val_score = 0.5 * (val_metrics["dice"] + val_metrics["gdice"])
         is_best = val_score > best_score
-        star = " ★ BEST" if is_best else ""
+        star = "  ★ BEST" if is_best else ""
 
         logger.info(
-            f"Ep {epoch:03d}/{tcfg['epochs']} ({elapsed:4.1f}s | lr={cur_lr:.1e}) | "
-            f"Tr: loss={tr_loss / max(1, tr_count):.4f} dice={tr_dice / max(1, tr_count):.4f} | "
-            f"Val: loss={val_metrics['loss']:.4f} dice={val_metrics['dice']:.4f} "
-            f"gdice={val_metrics['gdice']:.4f} iou={val_metrics['iou']:.4f}{star}"
+            f"Ep {epoch:03d}/{total_epochs:03d} ({elapsed:5.1f}s | lr={cur_lr:.2e}) | "
+            f"Tr   loss={tr_loss / max(1, tr_count):.4f}  dice={tr_metrics['dice'] * 100:5.2f}%  "
+            f"gdice={tr_metrics['gdice'] * 100:5.2f}%  iou={tr_metrics['iou'] * 100:5.2f}%"
+        )
+        logger.info(
+            f"                                    | "
+            f"Val  loss={val_metrics['loss']:.4f}  dice={val_metrics['dice'] * 100:5.2f}%  "
+            f"gdice={val_metrics['gdice'] * 100:5.2f}%  iou={val_metrics['iou'] * 100:5.2f}%  "
+            f"giou={val_metrics['giou'] * 100:5.2f}%  score={val_score * 100:5.2f}%{star}"
         )
 
         if is_best:
@@ -381,13 +420,13 @@ def train_and_eval(cfg: dict, tag: str) -> None:
             imagenet_norm=imagenet_norm,
         )
         test_metrics = evaluate(
-            model, test_loader, tokenizer, max_token_len, criterion, device, desc="[Test] "
+            model, test_loader, tokenizer, max_token_len, criterion, device, desc="[Test]   "
         )
-        logger.info("=" * 84)
+        logger.info(sep)
         logger.info(
             f"  [TEST]     best_epoch={ckpt['epoch']:03d} | "
-            f"dice={test_metrics['dice']:.4f} | gdice={test_metrics['gdice']:.4f} | "
-            f"iou={test_metrics['iou']:.4f} | giou={test_metrics['giou']:.4f}"
+            f"dice={test_metrics['dice'] * 100:5.2f}% | gdice={test_metrics['gdice'] * 100:5.2f}% | "
+            f"iou={test_metrics['iou'] * 100:5.2f}% | giou={test_metrics['giou'] * 100:5.2f}%"
         )
         if bool(tcfg.get("use_tta", True)):
             tta_metrics = evaluate(
@@ -396,10 +435,10 @@ def train_and_eval(cfg: dict, tag: str) -> None:
             )
             logger.info(
                 f"  [TEST+TTA] best_epoch={ckpt['epoch']:03d} | "
-                f"dice={tta_metrics['dice']:.4f} | gdice={tta_metrics['gdice']:.4f} | "
-                f"iou={tta_metrics['iou']:.4f} | giou={tta_metrics['giou']:.4f}"
+                f"dice={tta_metrics['dice'] * 100:5.2f}% | gdice={tta_metrics['gdice'] * 100:5.2f}% | "
+                f"iou={tta_metrics['iou'] * 100:5.2f}% | giou={tta_metrics['giou'] * 100:5.2f}%"
             )
-        logger.info("=" * 84)
+        logger.info(sep)
 
 
 def eval_only(cfg: dict, ckpt_path: str) -> None:
@@ -429,8 +468,9 @@ def eval_only(cfg: dict, ckpt_path: str) -> None:
         desc="[Eval]", use_tta=bool(tcfg.get("use_tta", False)),
     )
     print(
-        f"[EVAL] ckpt={ckpt_path} | dice={metrics['dice']:.4f} | gdice={metrics['gdice']:.4f} | "
-        f"iou={metrics['iou']:.4f} | giou={metrics['giou']:.4f}"
+        f"[EVAL] ckpt={ckpt_path} | dice={metrics['dice'] * 100:.2f}% | "
+        f"gdice={metrics['gdice'] * 100:.2f}% | iou={metrics['iou'] * 100:.2f}% | "
+        f"giou={metrics['giou'] * 100:.2f}%"
     )
 
 
@@ -482,7 +522,10 @@ def dry_run(cfg: dict) -> None:
         eval_logits = model(x, input_ids=input_ids, attention_mask=attention_mask)
     dice, iou = compute_dice_iou(eval_logits, y)
     print(f"[Dry-Run OK] dataset_batch={tuple(x.shape)} | texts={len(batch['text'])} | logits={tuple(eval_logits.shape)}")
-    print(f"loss={loss.item():.4f} | aux={len(out['aux'])} | align={out['align'] is not None} | dummy dice={dice:.4f}, iou={iou:.4f}")
+    print(
+        f"loss={loss.item():.4f} | aux={len(out['aux'])} | align={out['align'] is not None} | "
+        f"dummy dice={dice * 100:.2f}%, iou={iou * 100:.2f}%"
+    )
 
 
 def main() -> None:

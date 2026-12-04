@@ -55,7 +55,7 @@
     .title-wrap { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
     .title-wrap h1 { margin: 0; font-size: 15px; font-weight: 700; }
     .tabs {
-      display: flex; align-items: center; gap: 6px;
+      display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
       background: var(--panel-2); padding: 4px; border-radius: 8px; border: 1px solid var(--border);
     }
     .tab-btn {
@@ -122,6 +122,9 @@
         <button class="tab-btn" id="tab-tga" onclick="switchView('tga')">2. Bidirectional Attn</button>
         <button class="tab-btn" id="tab-ftm" onclick="switchView('ftm')">3. Dynamic Freq + IDCT</button>
         <button class="tab-btn" id="tab-refine" onclick="switchView('refine')">4. Skip Gate &amp; Refine</button>
+        <button class="tab-btn" id="tab-enc" onclick="switchView('enc')">5. Encoders</button>
+        <button class="tab-btn" id="tab-stage" onclick="switchView('stage')">6. Decoder stage</button>
+        <button class="tab-btn" id="tab-train" onclick="switchView('train')">7. Training heads</button>
       </div>
     </div>
     <div class="toolbar">
@@ -164,7 +167,7 @@
         </defs>
         <g class="viewport">
           <rect x="30" y="54" width="1280" height="434" rx="12" fill="rgba(148,163,184,0.05)" stroke="#94a3b8" stroke-width="1.2"/>
-          <text x="48" y="78" font-size="11.5" font-weight="700" letter-spacing="0.06em" fill="#4b5563">PRISM FULL PIPELINE (Bi-Attn + Dynamic IDCT + Skip Gate + DeepSup + VL Align)</text>
+          <text x="48" y="78" font-size="11.5" font-weight="700" letter-spacing="0.06em" fill="#4b5563">PRISM · Forward pass with text · Auxiliary and alignment heads run during training</text>
 
           <!-- Input -> Encoders -->
           <path d="M 178 182 L 204 182 L 204 124 L 230 124" fill="none" stroke="#24558a" stroke-width="1.6" marker-end="url(#arr-b)"/>
@@ -187,7 +190,7 @@
           <path d="M 724 334 L 724 354 L 860 354 L 860 336" fill="none" stroke="#523382" stroke-width="1.5" marker-end="url(#arr-p)"/>
           <path d="M 896 334 L 896 354 L 1175 354 L 1175 328" fill="none" stroke="#523382" stroke-width="1.5" marker-end="url(#arr-p)"/>
           <path d="M 1046 354 L 1046 328" fill="none" stroke="#523382" stroke-width="1.5" marker-end="url(#arr-p)"/>
-          <text x="790" y="370" text-anchor="middle" font-size="10.5" font-weight="600" fill="#351c59">Progressive Text: txt → txt₁₆ → txt₈ → txt₄</text>
+          <text x="790" y="370" text-anchor="middle" font-size="10.5" font-weight="600" fill="#351c59">Progressive text grounding</text>
 
           <!-- Decoder visual chain -->
           <path d="M 600 288 L 632 288" fill="none" stroke="#1d6144" stroke-width="1.8" marker-end="url(#arr-t)"/>
@@ -211,17 +214,17 @@
             <text x="113" y="185" text-anchor="middle" font-size="13" font-weight="700" fill="#111827">Input Image</text>
             <text x="113" y="205" text-anchor="middle" font-size="11" font-family="monospace" fill="#1f2937">B×3×H×W</text>
           </g>
-          <g class="node-group" data-id="shallow224" onclick="selectNode('shallow224')">
+          <g class="node-group" data-id="shallow224" onclick="selectNode('shallow224')" ondblclick="switchView('enc')">
             <rect class="node-box" x="232" y="102" width="170" height="44" rx="7" fill="#e1ecf7" stroke="#24558a" stroke-width="1.5"/>
             <text x="317" y="121" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0d223b">Conv 3×3 (s=1) + BN + GELU</text>
             <text x="317" y="137" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#163252">B×24×H×W</text>
           </g>
-          <g class="node-group" data-id="shallow112" onclick="selectNode('shallow112')">
+          <g class="node-group" data-id="shallow112" onclick="selectNode('shallow112')" ondblclick="switchView('enc')">
             <rect class="node-box" x="232" y="160" width="170" height="44" rx="7" fill="#e1ecf7" stroke="#24558a" stroke-width="1.5"/>
             <text x="317" y="179" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0d223b">Conv 3×3 (s=2) + BN + GELU</text>
             <text x="317" y="195" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#163252">B×48×(H/2)×(W/2)</text>
           </g>
-          <g class="node-group" data-id="vision" onclick="selectNode('vision')">
+          <g class="node-group" data-id="vision" onclick="selectNode('vision')" ondblclick="switchView('enc')">
             <rect class="node-box" x="232" y="222" width="170" height="122" rx="8" fill="#e1ecf7" stroke="#24558a" stroke-width="1.8"/>
             <text x="317" y="244" text-anchor="middle" font-size="13" font-weight="700" fill="#0d223b">Vision Backbone</text>
             <text x="317" y="260" text-anchor="middle" font-size="11" fill="#163252">ConvNeXt-Tiny</text>
@@ -236,33 +239,33 @@
             <text x="113" y="418" text-anchor="middle" font-size="13" font-weight="700" fill="#111827">Clinical Text</text>
             <text x="113" y="436" text-anchor="middle" font-size="11" font-family="monospace" fill="#1f2937">B×L + Mask</text>
           </g>
-          <g class="node-group" data-id="text_enc" onclick="selectNode('text_enc')">
+          <g class="node-group" data-id="text_enc" onclick="selectNode('text_enc')" ondblclick="switchView('enc')">
             <rect class="node-box" x="232" y="386" width="170" height="74" rx="8" fill="#ede4f7" stroke="#523382" stroke-width="1.8"/>
             <text x="317" y="409" text-anchor="middle" font-size="13" font-weight="700" fill="#241042">Text Encoder</text>
             <text x="317" y="426" text-anchor="middle" font-size="11" fill="#351c59">BiomedBERT (Frozen)</text>
             <text x="317" y="444" text-anchor="middle" font-size="11" font-family="monospace" fill="#241042">B×L×768</text>
           </g>
-          <g class="node-group" data-id="vl_align" onclick="selectNode('vl_align')">
+          <g class="node-group" data-id="vl_align" onclick="selectNode('vl_align')" ondblclick="switchView('train')">
             <rect class="node-box" x="454" y="396" width="110" height="58" rx="7" fill="#0f172a" stroke="#1e293b" stroke-width="1.5"/>
-            <text x="509" y="419" text-anchor="middle" font-size="11" font-weight="700" fill="#ffffff">VL Align Head</text>
+            <text x="509" y="419" text-anchor="middle" font-size="11" font-weight="700" fill="#ffffff">VL Align · train</text>
             <text x="509" y="438" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#cbd5e1">InfoNCE • B×256</text>
           </g>
 
-          <g class="node-group" data-id="decoder16" onclick="selectNode('decoder16')">
+          <g class="node-group" data-id="decoder16" onclick="selectNode('decoder16')" ondblclick="switchView('stage')">
             <rect class="node-box" x="462" y="242" width="138" height="92" rx="8" fill="#dff0e8" stroke="#1d6144" stroke-width="1.8"/>
             <text x="531" y="264" text-anchor="middle" font-size="13" font-weight="700" fill="#092b1c">Decoder Stage 1</text>
             <text x="531" y="281" text-anchor="middle" font-size="10.5" fill="#12402b">Bi-Attn + IDCT + Gate</text>
             <text x="531" y="299" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#12402b">H/32 → H/16</text>
             <text x="531" y="315" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#12402b">768 → 384</text>
           </g>
-          <g class="node-group" data-id="decoder8" onclick="selectNode('decoder8')">
+          <g class="node-group" data-id="decoder8" onclick="selectNode('decoder8')" ondblclick="switchView('stage')">
             <rect class="node-box" x="634" y="242" width="138" height="92" rx="8" fill="#dff0e8" stroke="#1d6144" stroke-width="1.8"/>
             <text x="703" y="264" text-anchor="middle" font-size="13" font-weight="700" fill="#092b1c">Decoder Stage 2</text>
             <text x="703" y="281" text-anchor="middle" font-size="10.5" fill="#12402b">Bi-Attn + IDCT + Gate</text>
             <text x="703" y="299" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#12402b">H/16 → H/8</text>
             <text x="703" y="315" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#12402b">384 → 192</text>
           </g>
-          <g class="node-group" data-id="decoder4" onclick="selectNode('decoder4')">
+          <g class="node-group" data-id="decoder4" onclick="selectNode('decoder4')" ondblclick="switchView('stage')">
             <rect class="node-box" x="806" y="242" width="138" height="92" rx="8" fill="#dff0e8" stroke="#1d6144" stroke-width="1.8"/>
             <text x="875" y="264" text-anchor="middle" font-size="13" font-weight="700" fill="#092b1c">Decoder Stage 3</text>
             <text x="875" y="281" text-anchor="middle" font-size="10.5" fill="#12402b">Bi-Attn + IDCT + Gate</text>
@@ -270,19 +273,19 @@
             <text x="875" y="315" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#12402b">192 → 96</text>
           </g>
 
-          <g class="node-group" data-id="aux16" onclick="selectNode('aux16')">
+          <g class="node-group" data-id="aux16" onclick="selectNode('aux16')" ondblclick="switchView('train')">
             <rect class="node-box" x="580" y="406" width="114" height="52" rx="7" fill="#0f172a" stroke="#1e293b" stroke-width="1.5"/>
-            <text x="637" y="427" text-anchor="middle" font-size="11" font-weight="700" fill="#ffffff">Aux Head (H/16)</text>
+            <text x="637" y="427" text-anchor="middle" font-size="11" font-weight="700" fill="#ffffff">Aux · train (H/16)</text>
             <text x="637" y="445" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#cbd5e1">w=0.1 • B×1×H×W</text>
           </g>
-          <g class="node-group" data-id="aux8" onclick="selectNode('aux8')">
+          <g class="node-group" data-id="aux8" onclick="selectNode('aux8')" ondblclick="switchView('train')">
             <rect class="node-box" x="730" y="406" width="114" height="52" rx="7" fill="#0f172a" stroke="#1e293b" stroke-width="1.5"/>
-            <text x="787" y="427" text-anchor="middle" font-size="11" font-weight="700" fill="#ffffff">Aux Head (H/8)</text>
+            <text x="787" y="427" text-anchor="middle" font-size="11" font-weight="700" fill="#ffffff">Aux · train (H/8)</text>
             <text x="787" y="445" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#cbd5e1">w=0.2 • B×1×H×W</text>
           </g>
-          <g class="node-group" data-id="aux4" onclick="selectNode('aux4')">
+          <g class="node-group" data-id="aux4" onclick="selectNode('aux4')" ondblclick="switchView('train')">
             <rect class="node-box" x="904" y="406" width="114" height="52" rx="7" fill="#0f172a" stroke="#1e293b" stroke-width="1.5"/>
-            <text x="961" y="427" text-anchor="middle" font-size="11" font-weight="700" fill="#ffffff">Aux Head (H/4)</text>
+            <text x="961" y="427" text-anchor="middle" font-size="11" font-weight="700" fill="#ffffff">Aux · train (H/4)</text>
             <text x="961" y="445" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#cbd5e1">w=0.4 • B×1×H×W</text>
           </g>
 
@@ -301,7 +304,7 @@
           <g class="node-group" data-id="out" onclick="selectNode('out')">
             <rect class="node-box" x="1150" y="396" width="144" height="62" rx="8" fill="#0f172a" stroke="#1e293b" stroke-width="1.6"/>
             <text x="1222" y="421" text-anchor="middle" font-size="12.5" font-weight="700" fill="#ffffff">Conv 1×1 Head</text>
-            <text x="1222" y="440" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#cbd5e1">w=1.0 • B×1×H×W</text>
+            <text x="1222" y="440" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#cbd5e1">Logits • B×1×H×W</text>
           </g>
 
           <!-- Section 2: Inside Dual-Domain Block -->
@@ -331,12 +334,12 @@
             <text x="670" y="630" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#12402b">Out: B×N×C_in</text>
             <text x="670" y="662" text-anchor="middle" font-size="10.5" font-weight="700" fill="#1d6144">[Double-click → Tab 3]</text>
           </g>
-          <g class="node-group" data-id="unetr" onclick="selectNode('unetr')" ondblclick="switchView('refine')">
+          <g class="node-group" data-id="unetr" onclick="selectNode('unetr')" ondblclick="switchView('stage')">
             <rect class="node-box" x="856" y="560" width="320" height="128" rx="8" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/>
             <text x="1016" y="586" text-anchor="middle" font-size="13" font-weight="700" fill="#0d223b">3. Text-Gated Skip + Up 2×</text>
-            <text x="1016" y="608" text-anchor="middle" font-size="11.5" fill="#163252">SkipGate(skip, txt) + Deconv 2× + Conv×2</text>
+            <text x="1016" y="608" text-anchor="middle" font-size="11.5" fill="#163252">Gated skip ∥ Up 2× → Concat → Double Conv</text>
             <text x="1016" y="630" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#163252">Out: B×C_out×2H×2W</text>
-            <text x="1016" y="662" text-anchor="middle" font-size="10.5" font-weight="700" fill="#24558a">[Double-click → Tab 4]</text>
+            <text x="1016" y="662" text-anchor="middle" font-size="10.5" font-weight="700" fill="#24558a">[Double-click → Tab 6]</text>
           </g>
 
           <rect x="1214" y="592" width="78" height="64" rx="8" fill="#f3f4f6" stroke="#4b5563" stroke-width="1.4"/>
@@ -410,8 +413,9 @@
           <path d="M 1222 586 L 1222 618" fill="none" stroke="#1d6144" stroke-width="1.7" marker-end="url(#t-t)"/>
 
           <!-- Reverse L<-V paths -->
+          <path d="M 830 192 L 830 340 L 152 340 L 152 582 L 352 582" fill="none" stroke="#24558a" stroke-width="1.5" marker-end="url(#t-b)"/>
           <path d="M 94 510 L 94 670 L 792 670 L 792 622" fill="none" stroke="#4b5563" stroke-width="1.5" stroke-dasharray="5 3" marker-end="url(#t-arr)"/>
-          <path d="M 320 482 L 320 602 L 352 602" fill="none" stroke="#523382" stroke-width="1.6" marker-end="url(#t-p)"/>
+          <path d="M 776 304 L 776 352 L 164 352 L 164 610 L 352 610" fill="none" stroke="#523382" stroke-width="1.6" marker-end="url(#t-p)"/>
           <path d="M 480 602 L 516 602" fill="none" stroke="#1d6144" stroke-width="1.6" marker-end="url(#t-t)"/>
           <path d="M 622 602 L 664 602" fill="none" stroke="#523382" stroke-width="1.6" marker-end="url(#t-p)"/>
           <path d="M 738 602 L 772 602" fill="none" stroke="#966316" stroke-width="1.6" marker-end="url(#t-a)"/>
@@ -491,7 +495,7 @@
           </g>
           <g class="node-group" data-id="a_tscale" onclick="selectNode('a_tscale')">
             <rect class="node-box" x="666" y="578" width="72" height="48" rx="6" fill="#f9eed2" stroke="#966316" stroke-width="1.5"/>
-            <text x="702" y="599" text-anchor="middle" font-size="10.5" font-weight="700" fill="#3b2403">× txt_scale</text>
+            <text x="702" y="599" text-anchor="middle" font-size="10.5" font-weight="700" fill="#3b2403">× Text gain</text>
             <text x="702" y="615" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#543606">init 0.0</text>
           </g>
           <g class="node-group" data-id="a_tadd" onclick="selectNode('a_tadd')">
@@ -532,7 +536,7 @@
           </g>
           <g class="node-group" data-id="a_scale" onclick="selectNode('a_scale')">
             <rect class="node-box" x="856" y="260" width="92" height="44" rx="6" fill="#f9eed2" stroke="#966316" stroke-width="1.5"/>
-            <text x="902" y="279" text-anchor="middle" font-size="10.5" font-weight="700" fill="#3b2403">vis_scale</text>
+            <text x="902" y="279" text-anchor="middle" font-size="10.5" font-weight="700" fill="#3b2403">Visual gain</text>
             <text x="902" y="295" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#543606">scalar (init 1.0)</text>
           </g>
           <g class="node-group" data-id="a_mul" onclick="selectNode('a_mul')">
@@ -669,7 +673,7 @@
           </g>
           <g class="node-group" data-id="f_sscale" onclick="selectNode('f_sscale')">
             <rect class="node-box" x="794" y="144" width="92" height="48" rx="6" fill="#f9eed2" stroke="#966316" stroke-width="1.5"/>
-            <text x="840" y="165" text-anchor="middle" font-size="10.5" font-weight="700" fill="#3b2403">× spec_scale</text>
+            <text x="840" y="165" text-anchor="middle" font-size="10.5" font-weight="700" fill="#3b2403">Spectral gain</text>
             <text x="840" y="181" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#543606">init 0.0</text>
           </g>
           <g class="node-group" data-id="f_sadd" onclick="selectNode('f_sadd')">
@@ -918,6 +922,112 @@
         </g>
       </svg>
 
+      <svg id="svg-enc" class="diagram-svg" viewBox="0 0 1440 590" xmlns="http://www.w3.org/2000/svg">
+        <defs><marker id="enc-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 9 5 L 0 9 Z" fill="#475569"/></marker></defs>
+        <g class="viewport">
+        <text x="44" y="57" fill="#475569" font-size="17" font-weight="700">Encoders · QaTa 224 × 224</text>
+        <text x="44" y="100" fill="#64748b" font-size="13" font-weight="700">ConvNeXt-Tiny · four spatial scales</text>
+        <g class="node-group" data-id="enc_0_0" onclick="selectNode('enc_0_0')"><rect class="node-box" x="44" y="112" width="245" height="64" rx="7" fill="#f3f4f6" stroke="#4b5563" stroke-width="1.6"/><text x="166.5" y="138" text-anchor="middle" font-size="13" font-weight="700" fill="#111827">Image</text><text x="166.5" y="159" text-anchor="middle" font-size="11" fill="#111827">224 × 224</text></g>
+        <path d="M 289 144 L 312 144" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#enc-arrow)"/>
+        <g class="node-group" data-id="enc_0_1" onclick="selectNode('enc_0_1')"><rect class="node-box" x="314" y="112" width="245" height="64" rx="7" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/><text x="436.5" y="138" text-anchor="middle" font-size="13" font-weight="700" fill="#0d223b">Stage 1</text><text x="436.5" y="159" text-anchor="middle" font-size="11" fill="#0d223b">56 × 56 · 96 channels</text></g>
+        <path d="M 559 144 L 582 144" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#enc-arrow)"/>
+        <g class="node-group" data-id="enc_0_2" onclick="selectNode('enc_0_2')"><rect class="node-box" x="584" y="112" width="245" height="64" rx="7" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/><text x="706.5" y="138" text-anchor="middle" font-size="13" font-weight="700" fill="#0d223b">Stage 2</text><text x="706.5" y="159" text-anchor="middle" font-size="11" fill="#0d223b">28 × 28 · 192 channels</text></g>
+        <path d="M 829 144 L 852 144" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#enc-arrow)"/>
+        <g class="node-group" data-id="enc_0_3" onclick="selectNode('enc_0_3')"><rect class="node-box" x="854" y="112" width="245" height="64" rx="7" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/><text x="976.5" y="138" text-anchor="middle" font-size="13" font-weight="700" fill="#0d223b">Stage 3</text><text x="976.5" y="159" text-anchor="middle" font-size="11" fill="#0d223b">14 × 14 · 384 channels</text></g>
+        <path d="M 1099 144 L 1122 144" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#enc-arrow)"/>
+        <g class="node-group" data-id="enc_0_4" onclick="selectNode('enc_0_4')"><rect class="node-box" x="1124" y="112" width="245" height="64" rx="7" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/><text x="1246.5" y="138" text-anchor="middle" font-size="13" font-weight="700" fill="#0d223b">Stage 4</text><text x="1246.5" y="159" text-anchor="middle" font-size="11" fill="#0d223b">7 × 7 · 768 channels</text></g>
+        <text x="44" y="220" fill="#64748b" font-size="13" font-weight="700">Two independent shallow skips · both start at the original image</text>
+        <g class="node-group" data-id="enc_1_0" onclick="selectNode('enc_1_0')"><rect class="node-box" x="44" y="232" width="245" height="64" rx="7" fill="#f3f4f6" stroke="#4b5563" stroke-width="1.6"/><text x="166.5" y="258" text-anchor="middle" font-size="13" font-weight="700" fill="#111827">Image</text><text x="166.5" y="279" text-anchor="middle" font-size="11" fill="#111827">224 × 224</text></g>
+        <path d="M 289 264 L 312 264" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#enc-arrow)"/>
+        <g class="node-group" data-id="enc_1_1" onclick="selectNode('enc_1_1')"><rect class="node-box" x="314" y="232" width="245" height="64" rx="7" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/><text x="436.5" y="258" text-anchor="middle" font-size="13" font-weight="700" fill="#0d223b">Conv 3×3</text><text x="436.5" y="279" text-anchor="middle" font-size="11" fill="#0d223b">Stride 1 or 2</text></g>
+        <path d="M 559 264 L 582 264" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#enc-arrow)"/>
+        <g class="node-group" data-id="enc_1_2" onclick="selectNode('enc_1_2')"><rect class="node-box" x="584" y="232" width="245" height="64" rx="7" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/><text x="706.5" y="258" text-anchor="middle" font-size="13" font-weight="700" fill="#0d223b">BatchNorm</text><text x="706.5" y="279" text-anchor="middle" font-size="11" fill="#0d223b">Per output channel</text></g>
+        <path d="M 829 264 L 852 264" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#enc-arrow)"/>
+        <g class="node-group" data-id="enc_1_3" onclick="selectNode('enc_1_3')"><rect class="node-box" x="854" y="232" width="245" height="64" rx="7" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/><text x="976.5" y="258" text-anchor="middle" font-size="13" font-weight="700" fill="#0d223b">GELU</text><text x="976.5" y="279" text-anchor="middle" font-size="11" fill="#0d223b">Skip to refinement</text></g>
+        <text x="44" y="340" fill="#64748b" font-size="13" font-weight="700">Text features · original padding mask enters BERT</text>
+        <g class="node-group" data-id="enc_2_0" onclick="selectNode('enc_2_0')"><rect class="node-box" x="44" y="352" width="245" height="64" rx="7" fill="#f3f4f6" stroke="#4b5563" stroke-width="1.6"/><text x="166.5" y="378" text-anchor="middle" font-size="13" font-weight="700" fill="#111827">Clinical text</text><text x="166.5" y="399" text-anchor="middle" font-size="11" fill="#111827">Token IDs + padding mask</text></g>
+        <path d="M 289 384 L 312 384" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#enc-arrow)"/>
+        <g class="node-group" data-id="enc_2_1" onclick="selectNode('enc_2_1')"><rect class="node-box" x="314" y="352" width="245" height="64" rx="7" fill="#ede4f7" stroke="#523382" stroke-width="1.6"/><text x="436.5" y="378" text-anchor="middle" font-size="13" font-weight="700" fill="#241042">Frozen BiomedBERT</text><text x="436.5" y="399" text-anchor="middle" font-size="11" fill="#241042">Last hidden layer</text></g>
+        <path d="M 559 384 L 582 384" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#enc-arrow)"/>
+        <g class="node-group" data-id="enc_2_2" onclick="selectNode('enc_2_2')"><rect class="node-box" x="584" y="352" width="245" height="64" rx="7" fill="#0f172a" stroke="#1e293b" stroke-width="1.6"/><text x="706.5" y="378" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">Token sequence</text><text x="706.5" y="399" text-anchor="middle" font-size="11" fill="#ffffff">One vector per position</text></g>
+        <text x="44" y="460" fill="#64748b" font-size="13" font-weight="700">Downstream mask · during training with text</text>
+        <g class="node-group" data-id="enc_3_0" onclick="selectNode('enc_3_0')"><rect class="node-box" x="44" y="472" width="245" height="64" rx="7" fill="#f3f4f6" stroke="#4b5563" stroke-width="1.6"/><text x="166.5" y="498" text-anchor="middle" font-size="13" font-weight="700" fill="#111827">Padding mask</text><text x="166.5" y="519" text-anchor="middle" font-size="11" fill="#111827">Original valid positions</text></g>
+        <path d="M 289 504 L 312 504" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#enc-arrow)"/>
+        <g class="node-group" data-id="enc_3_1" onclick="selectNode('enc_3_1')"><rect class="node-box" x="314" y="472" width="245" height="64" rx="7" fill="#ede4f7" stroke="#523382" stroke-width="1.6"/><text x="436.5" y="498" text-anchor="middle" font-size="13" font-weight="700" fill="#241042">Sample keep mask</text><text x="436.5" y="519" text-anchor="middle" font-size="11" fill="#241042">Keep probability 0.85</text></g>
+        <path d="M 559 504 L 582 504" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#enc-arrow)"/>
+        <g class="node-group" data-id="enc_3_2" onclick="selectNode('enc_3_2')"><rect class="node-box" x="584" y="472" width="245" height="64" rx="7" fill="#ede4f7" stroke="#523382" stroke-width="1.6"/><text x="706.5" y="498" text-anchor="middle" font-size="13" font-weight="700" fill="#241042">Keep first position</text><text x="706.5" y="519" text-anchor="middle" font-size="11" fill="#241042">Preserve [CLS]</text></g>
+        <path d="M 829 504 L 852 504" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#enc-arrow)"/>
+        <g class="node-group" data-id="enc_3_3" onclick="selectNode('enc_3_3')"><rect class="node-box" x="854" y="472" width="245" height="64" rx="7" fill="#f9eed2" stroke="#966316" stroke-width="1.6"/><text x="976.5" y="498" text-anchor="middle" font-size="13" font-weight="700" fill="#3b2403">Multiply masks</text><text x="976.5" y="519" text-anchor="middle" font-size="11" fill="#3b2403">Attention and pooling</text></g>
+        </g>
+        </svg>
+      <svg id="svg-stage" class="diagram-svg" viewBox="0 0 1440 470" xmlns="http://www.w3.org/2000/svg">
+        <defs><marker id="stage-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 9 5 L 0 9 Z" fill="#475569"/></marker></defs>
+        <g class="viewport">
+        <text x="44" y="57" fill="#475569" font-size="17" font-weight="700">Dual-domain decoder · repeat at 7 → 14, 14 → 28 and 28 → 56</text>
+        <text x="44" y="100" fill="#64748b" font-size="13" font-weight="700">Visual and text update · with text</text>
+        <g class="node-group" data-id="stage_0_0" onclick="selectNode('stage_0_0')"><rect class="node-box" x="44" y="112" width="245" height="64" rx="7" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/><text x="166.5" y="138" text-anchor="middle" font-size="13" font-weight="700" fill="#0d223b">Flatten 2D</text><text x="166.5" y="159" text-anchor="middle" font-size="11" fill="#0d223b">N = H × W</text></g>
+        <path d="M 289 144 L 312 144" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#stage-arrow)"/>
+        <g class="node-group" data-id="stage_0_1" onclick="selectNode('stage_0_1')" ondblclick="switchView('tga')"><rect class="node-box" x="314" y="112" width="245" height="64" rx="7" fill="#dff0e8" stroke="#1d6144" stroke-width="1.6"/><text x="436.5" y="138" text-anchor="middle" font-size="13" font-weight="700" fill="#092b1c">Bidirectional attention</text><text x="436.5" y="159" text-anchor="middle" font-size="11" fill="#092b1c">Visual and text outputs</text></g>
+        <path d="M 559 144 L 582 144" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#stage-arrow)"/>
+        <g class="node-group" data-id="stage_0_2" onclick="selectNode('stage_0_2')" ondblclick="switchView('ftm')"><rect class="node-box" x="584" y="112" width="245" height="64" rx="7" fill="#dff0e8" stroke="#1d6144" stroke-width="1.6"/><text x="706.5" y="138" text-anchor="middle" font-size="13" font-weight="700" fill="#092b1c">Spectral modulation</text><text x="706.5" y="159" text-anchor="middle" font-size="11" fill="#092b1c">Updated text + visual tokens</text></g>
+        <path d="M 829 144 L 852 144" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#stage-arrow)"/>
+        <g class="node-group" data-id="stage_0_3" onclick="selectNode('stage_0_3')"><rect class="node-box" x="854" y="112" width="245" height="64" rx="7" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/><text x="976.5" y="138" text-anchor="middle" font-size="13" font-weight="700" fill="#0d223b">Reshape 2D</text><text x="976.5" y="159" text-anchor="middle" font-size="11" fill="#0d223b">Decoder feature map</text></g>
+        <text x="44" y="220" fill="#64748b" font-size="13" font-weight="700">Parallel skip branch · before concatenation</text>
+        <g class="node-group" data-id="stage_1_0" onclick="selectNode('stage_1_0')"><rect class="node-box" x="44" y="232" width="245" height="64" rx="7" fill="#ede4f7" stroke="#523382" stroke-width="1.6"/><text x="166.5" y="258" text-anchor="middle" font-size="13" font-weight="700" fill="#241042">Updated text</text><text x="166.5" y="279" text-anchor="middle" font-size="11" fill="#241042">Current decoder stage</text></g>
+        <path d="M 289 264 L 312 264" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#stage-arrow)"/>
+        <g class="node-group" data-id="stage_1_1" onclick="selectNode('stage_1_1')"><rect class="node-box" x="314" y="232" width="245" height="64" rx="7" fill="#ede4f7" stroke="#523382" stroke-width="1.6"/><text x="436.5" y="258" text-anchor="middle" font-size="13" font-weight="700" fill="#241042">Masked mean</text><text x="436.5" y="279" text-anchor="middle" font-size="11" fill="#241042">Valid tokens</text></g>
+        <path d="M 559 264 L 582 264" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#stage-arrow)"/>
+        <g class="node-group" data-id="stage_1_2" onclick="selectNode('stage_1_2')"><rect class="node-box" x="584" y="232" width="245" height="64" rx="7" fill="#f9eed2" stroke="#966316" stroke-width="1.6"/><text x="706.5" y="258" text-anchor="middle" font-size="13" font-weight="700" fill="#3b2403">Two-layer MLP</text><text x="706.5" y="279" text-anchor="middle" font-size="11" fill="#3b2403">Linear · GELU · Linear</text></g>
+        <path d="M 829 264 L 852 264" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#stage-arrow)"/>
+        <g class="node-group" data-id="stage_1_3" onclick="selectNode('stage_1_3')"><rect class="node-box" x="854" y="232" width="245" height="64" rx="7" fill="#f9eed2" stroke="#966316" stroke-width="1.6"/><text x="976.5" y="258" text-anchor="middle" font-size="13" font-weight="700" fill="#3b2403">Channel weights</text><text x="976.5" y="279" text-anchor="middle" font-size="11" fill="#3b2403">0.5 + sigmoid</text></g>
+        <path d="M 1099 264 L 1122 264" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#stage-arrow)"/>
+        <g class="node-group" data-id="stage_1_4" onclick="selectNode('stage_1_4')"><rect class="node-box" x="1124" y="232" width="245" height="64" rx="7" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/><text x="1246.5" y="258" text-anchor="middle" font-size="13" font-weight="700" fill="#0d223b">Multiply skip</text><text x="1246.5" y="279" text-anchor="middle" font-size="11" fill="#0d223b">Broadcast over space</text></g>
+        <text x="44" y="340" fill="#64748b" font-size="13" font-weight="700">Upsample decoder feature · join the two branches</text>
+        <g class="node-group" data-id="stage_2_0" onclick="selectNode('stage_2_0')"><rect class="node-box" x="44" y="352" width="204" height="64" rx="7" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/><text x="146.0" y="378" text-anchor="middle" font-size="13" font-weight="700" fill="#0d223b">Transposed conv 2×</text><text x="146.0" y="399" text-anchor="middle" font-size="11" fill="#0d223b">Kernel 2 · stride 2</text></g>
+        <path d="M 248 384 L 271 384" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#stage-arrow)"/>
+        <g class="node-group" data-id="stage_2_1" onclick="selectNode('stage_2_1')"><rect class="node-box" x="273" y="352" width="204" height="64" rx="7" fill="#f9eed2" stroke="#966316" stroke-width="1.6"/><text x="375.0" y="378" text-anchor="middle" font-size="13" font-weight="700" fill="#3b2403">Concat gated skip</text><text x="375.0" y="399" text-anchor="middle" font-size="11" fill="#3b2403">Along channels</text></g>
+        <path d="M 477 384 L 500 384" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#stage-arrow)"/>
+        <g class="node-group" data-id="stage_2_2" onclick="selectNode('stage_2_2')"><rect class="node-box" x="502" y="352" width="204" height="64" rx="7" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/><text x="604.0" y="378" text-anchor="middle" font-size="13" font-weight="700" fill="#0d223b">Conv 3×3</text><text x="604.0" y="399" text-anchor="middle" font-size="11" fill="#0d223b">Reduce to S channels</text></g>
+        <path d="M 706 384 L 729 384" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#stage-arrow)"/>
+        <g class="node-group" data-id="stage_2_3" onclick="selectNode('stage_2_3')"><rect class="node-box" x="731" y="352" width="204" height="64" rx="7" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/><text x="833.0" y="378" text-anchor="middle" font-size="13" font-weight="700" fill="#0d223b">BN + GELU</text><text x="833.0" y="399" text-anchor="middle" font-size="11" fill="#0d223b">First activation</text></g>
+        <path d="M 935 384 L 958 384" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#stage-arrow)"/>
+        <g class="node-group" data-id="stage_2_4" onclick="selectNode('stage_2_4')"><rect class="node-box" x="960" y="352" width="204" height="64" rx="7" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/><text x="1062.0" y="378" text-anchor="middle" font-size="13" font-weight="700" fill="#0d223b">Conv 3×3</text><text x="1062.0" y="399" text-anchor="middle" font-size="11" fill="#0d223b">Mix local features</text></g>
+        <path d="M 1164 384 L 1187 384" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#stage-arrow)"/>
+        <g class="node-group" data-id="stage_2_5" onclick="selectNode('stage_2_5')"><rect class="node-box" x="1189" y="352" width="204" height="64" rx="7" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/><text x="1291.0" y="378" text-anchor="middle" font-size="13" font-weight="700" fill="#0d223b">BN + GELU</text><text x="1291.0" y="399" text-anchor="middle" font-size="11" fill="#0d223b">Stage output</text></g>
+        </g>
+        </svg>
+      <svg id="svg-train" class="diagram-svg" viewBox="0 0 1440 470" xmlns="http://www.w3.org/2000/svg">
+        <defs><marker id="train-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 9 5 L 0 9 Z" fill="#475569"/></marker></defs>
+        <g class="viewport">
+        <text x="44" y="57" fill="#475569" font-size="17" font-weight="700">Training objectives · QaTa configuration</text>
+        <text x="44" y="100" fill="#64748b" font-size="13" font-weight="700">Bottleneck alignment · separate projectors for image and original text</text>
+        <g class="node-group" data-id="train_0_0" onclick="selectNode('train_0_0')"><rect class="node-box" x="44" y="112" width="204" height="64" rx="7" fill="#dff0e8" stroke="#1d6144" stroke-width="1.6"/><text x="146.0" y="138" text-anchor="middle" font-size="13" font-weight="700" fill="#092b1c">Mean pooling</text><text x="146.0" y="159" text-anchor="middle" font-size="11" fill="#092b1c">Spatial or masked text mean</text></g>
+        <path d="M 248 144 L 271 144" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#train-arrow)"/>
+        <g class="node-group" data-id="train_0_1" onclick="selectNode('train_0_1')"><rect class="node-box" x="273" y="112" width="204" height="64" rx="7" fill="#dff0e8" stroke="#1d6144" stroke-width="1.6"/><text x="375.0" y="138" text-anchor="middle" font-size="13" font-weight="700" fill="#092b1c">Linear</text><text x="375.0" y="159" text-anchor="middle" font-size="11" fill="#092b1c">768 → 256</text></g>
+        <path d="M 477 144 L 500 144" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#train-arrow)"/>
+        <g class="node-group" data-id="train_0_2" onclick="selectNode('train_0_2')"><rect class="node-box" x="502" y="112" width="204" height="64" rx="7" fill="#dff0e8" stroke="#1d6144" stroke-width="1.6"/><text x="604.0" y="138" text-anchor="middle" font-size="13" font-weight="700" fill="#092b1c">GELU + Dropout</text><text x="604.0" y="159" text-anchor="middle" font-size="11" fill="#092b1c">Dropout 0.15</text></g>
+        <path d="M 706 144 L 729 144" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#train-arrow)"/>
+        <g class="node-group" data-id="train_0_3" onclick="selectNode('train_0_3')"><rect class="node-box" x="731" y="112" width="204" height="64" rx="7" fill="#dff0e8" stroke="#1d6144" stroke-width="1.6"/><text x="833.0" y="138" text-anchor="middle" font-size="13" font-weight="700" fill="#092b1c">Linear</text><text x="833.0" y="159" text-anchor="middle" font-size="11" fill="#092b1c">256 → 256</text></g>
+        <path d="M 935 144 L 958 144" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#train-arrow)"/>
+        <g class="node-group" data-id="train_0_4" onclick="selectNode('train_0_4')"><rect class="node-box" x="960" y="112" width="204" height="64" rx="7" fill="#dff0e8" stroke="#1d6144" stroke-width="1.6"/><text x="1062.0" y="138" text-anchor="middle" font-size="13" font-weight="700" fill="#092b1c">L2 normalize</text><text x="1062.0" y="159" text-anchor="middle" font-size="11" fill="#092b1c">Unit vectors</text></g>
+        <path d="M 1164 144 L 1187 144" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#train-arrow)"/>
+        <g class="node-group" data-id="train_0_5" onclick="selectNode('train_0_5')"><rect class="node-box" x="1189" y="112" width="204" height="64" rx="7" fill="#0f172a" stroke="#1e293b" stroke-width="1.6"/><text x="1291.0" y="138" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">Alignment loss</text><text x="1291.0" y="159" text-anchor="middle" font-size="11" fill="#ffffff">Bidirectional InfoNCE</text></g>
+        <text x="44" y="220" fill="#64748b" font-size="13" font-weight="700">Deep supervision · repeat independently for 56 × 56, 28 × 28 and 14 × 14</text>
+        <g class="node-group" data-id="train_1_0" onclick="selectNode('train_1_0')"><rect class="node-box" x="44" y="232" width="245" height="64" rx="7" fill="#f3f4f6" stroke="#4b5563" stroke-width="1.6"/><text x="166.5" y="258" text-anchor="middle" font-size="13" font-weight="700" fill="#111827">Stage output</text><text x="166.5" y="279" text-anchor="middle" font-size="11" fill="#111827">56, 28 or 14 pixels per side</text></g>
+        <path d="M 289 264 L 312 264" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#train-arrow)"/>
+        <g class="node-group" data-id="train_1_1" onclick="selectNode('train_1_1')"><rect class="node-box" x="314" y="232" width="245" height="64" rx="7" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/><text x="436.5" y="258" text-anchor="middle" font-size="13" font-weight="700" fill="#0d223b">Conv 1×1</text><text x="436.5" y="279" text-anchor="middle" font-size="11" fill="#0d223b">One logit per pixel</text></g>
+        <path d="M 559 264 L 582 264" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#train-arrow)"/>
+        <g class="node-group" data-id="train_1_2" onclick="selectNode('train_1_2')"><rect class="node-box" x="584" y="232" width="245" height="64" rx="7" fill="#e1ecf7" stroke="#24558a" stroke-width="1.6"/><text x="706.5" y="258" text-anchor="middle" font-size="13" font-weight="700" fill="#0d223b">Bilinear resize</text><text x="706.5" y="279" text-anchor="middle" font-size="11" fill="#0d223b">To input resolution</text></g>
+        <path d="M 829 264 L 852 264" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#train-arrow)"/>
+        <g class="node-group" data-id="train_1_3" onclick="selectNode('train_1_3')"><rect class="node-box" x="854" y="232" width="245" height="64" rx="7" fill="#dff0e8" stroke="#1d6144" stroke-width="1.6"/><text x="976.5" y="258" text-anchor="middle" font-size="13" font-weight="700" fill="#092b1c">Dice + BCE</text><text x="976.5" y="279" text-anchor="middle" font-size="11" fill="#092b1c">Against binary mask</text></g>
+        <text x="44" y="340" fill="#64748b" font-size="13" font-weight="700">Objective · main segmentation, auxiliary terms and alignment</text>
+        <g class="node-group" data-id="train_2_0" onclick="selectNode('train_2_0')"><rect class="node-box" x="44" y="352" width="245" height="64" rx="7" fill="#f3f4f6" stroke="#4b5563" stroke-width="1.6"/><text x="166.5" y="378" text-anchor="middle" font-size="13" font-weight="700" fill="#111827">Main logits</text><text x="166.5" y="399" text-anchor="middle" font-size="11" fill="#111827">Full-resolution head</text></g>
+        <path d="M 289 384 L 312 384" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#train-arrow)"/>
+        <g class="node-group" data-id="train_2_1" onclick="selectNode('train_2_1')"><rect class="node-box" x="314" y="352" width="245" height="64" rx="7" fill="#dff0e8" stroke="#1d6144" stroke-width="1.6"/><text x="436.5" y="378" text-anchor="middle" font-size="13" font-weight="700" fill="#092b1c">Dice + BCE</text><text x="436.5" y="399" text-anchor="middle" font-size="11" fill="#092b1c">Main weight 1.0</text></g>
+        <path d="M 559 384 L 582 384" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#train-arrow)"/>
+        <g class="node-group" data-id="train_2_2" onclick="selectNode('train_2_2')"><rect class="node-box" x="584" y="352" width="245" height="64" rx="7" fill="#0f172a" stroke="#1e293b" stroke-width="1.6"/><text x="706.5" y="378" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">Weighted sum</text><text x="706.5" y="399" text-anchor="middle" font-size="11" fill="#ffffff">Training objective</text></g>
+        </g>
+        </svg>
       <div class="canvas-hint">Kéo để di chuyển • Cuộn chuột để Zoom • Click vào từng khối để xem shape vào/ra</div>
     </div>
 
@@ -928,12 +1038,13 @@
       </div>
       <div class="card">
         <div class="card-title">Vai trò</div>
-        <p id="insDesc">Bản đầy đủ của Prism gồm 6 nâng cấp so với DD-CMD: Masked Attention/Pool, Bidirectional V↔L, Direct Spectral Filter + 2D IDCT, Text-Guided Skip Gate, Deep Supervision và Bottleneck VL Alignment.</p>
+        <p id="insDesc">PRISM dùng ConvNeXt-Tiny, BiomedBERT đóng băng, ba tầng decoder hai miền và hai tầng refinement. Nhấp đúp vào encoder, decoder hoặc đầu phụ để xem chi tiết.</p>
       </div>
       <div class="card">
         <div class="card-title">Tensor Shape</div>
         <pre class="mono-block" id="insShape">Input : B×3×H×W, B×L
-Output: B×1×H×W (+ 3 Aux + VL Align)</pre>
+Eval  → B×1×H×W logits
+Train → logits + aux + align</pre>
       </div>
       <div class="card">
         <div class="card-title">Phép toán</div>
@@ -944,25 +1055,69 @@ Output: B×1×H×W (+ 3 Aux + VL Align)</pre>
 
   <script>
     const NODE_INFO = {
+      enc_0_0: {"title": "Image", "tag": "ConvNeXt-Tiny · four spatial scales", "desc": "224 × 224", "shape": "B×3×224×224", "detail": "Repeat a single input channel three times when needed."},
+      enc_0_1: {"title": "Stage 1", "tag": "ConvNeXt-Tiny · four spatial scales", "desc": "56 × 56 · 96 channels", "shape": "B×96×56×56", "detail": "Stride 4. Encoder skip for decoder stage 3."},
+      enc_0_2: {"title": "Stage 2", "tag": "ConvNeXt-Tiny · four spatial scales", "desc": "28 × 28 · 192 channels", "shape": "B×192×28×28", "detail": "Stride 8. Encoder skip for decoder stage 2."},
+      enc_0_3: {"title": "Stage 3", "tag": "ConvNeXt-Tiny · four spatial scales", "desc": "14 × 14 · 384 channels", "shape": "B×384×14×14", "detail": "Stride 16. Encoder skip for decoder stage 1."},
+      enc_0_4: {"title": "Stage 4", "tag": "ConvNeXt-Tiny · four spatial scales", "desc": "7 × 7 · 768 channels", "shape": "B×768×7×7", "detail": "Stride 32. Bottleneck input to stage 1 and training alignment."},
+      enc_1_0: {"title": "Image", "tag": "Two independent shallow skips · both start at the original image", "desc": "224 × 224", "shape": "B×3×224×224", "detail": "Each shallow branch reads the image directly."},
+      enc_1_1: {"title": "Conv 3×3", "tag": "Two independent shallow skips · both start at the original image", "desc": "Stride 1 or 2", "shape": "B×3×224×224 → B×24×224×224 or B×48×112×112", "detail": "Stride 1 produces the full-resolution skip. Stride 2 produces the half-resolution skip."},
+      enc_1_2: {"title": "BatchNorm", "tag": "Two independent shallow skips · both start at the original image", "desc": "Per output channel", "shape": "B×C×H×W → B×C×H×W", "detail": "Batch normalization after each convolution."},
+      enc_1_3: {"title": "GELU", "tag": "Two independent shallow skips · both start at the original image", "desc": "Skip to refinement", "shape": "B×C×H×W → B×C×H×W", "detail": "112 × 112 feeds refinement 1. 224 × 224 feeds refinement 2."},
+      enc_2_0: {"title": "Clinical text", "tag": "Text features · original padding mask enters BERT", "desc": "Token IDs + padding mask", "shape": "B×L", "detail": "QaTa tokenizer pads or truncates to L = 32."},
+      enc_2_1: {"title": "Frozen BiomedBERT", "tag": "Text features · original padding mask enters BERT", "desc": "Last hidden layer", "shape": "B×L → B×L×768", "detail": "All BERT parameters are frozen. The original padding mask is passed into BERT."},
+      enc_2_2: {"title": "Token sequence", "tag": "Text features · original padding mask enters BERT", "desc": "One vector per position", "shape": "B×L×768", "detail": "Used in attention and alignment. Random masking changes the downstream mask only."},
+      enc_3_0: {"title": "Padding mask", "tag": "Downstream mask · during training with text", "desc": "Original valid positions", "shape": "B×L", "detail": "At evaluation the original mask is used."},
+      enc_3_1: {"title": "Sample keep mask", "tag": "Downstream mask · during training with text", "desc": "Keep probability 0.85", "shape": "B×L → B×L", "detail": "Independent sampling across tokens under the QaTa configuration."},
+      enc_3_2: {"title": "Keep first position", "tag": "Downstream mask · during training with text", "desc": "Preserve [CLS]", "shape": "B×L → B×L", "detail": "Force the keep indicator at index zero to one."},
+      enc_3_3: {"title": "Multiply masks", "tag": "Downstream mask · during training with text", "desc": "Attention and pooling", "shape": "B×L ⊗ B×L → B×L", "detail": "Multiply original padding mask by the sampled keep mask. Alignment, attention and masked pooling use the result."},
+      stage_0_0: {"title": "Flatten 2D", "tag": "Visual and text update · with text", "desc": "N = H × W", "shape": "B×C×H×W → B×N×C", "detail": "Preserve spatial ordering."},
+      stage_0_1: {"title": "Bidirectional attention", "tag": "Visual and text update · with text", "desc": "Visual and text outputs", "shape": "B×N×C + B×L×768 → B×N×C + B×L×768", "detail": "Updated text also conditions the skip and is passed to the next stage. Double-click for details."},
+      stage_0_2: {"title": "Spectral modulation", "tag": "Visual and text update · with text", "desc": "Updated text + visual tokens", "shape": "B×N×C → B×N×C", "detail": "DCT and IDCT residual, followed by channel FiLM. Double-click for details."},
+      stage_0_3: {"title": "Reshape 2D", "tag": "Visual and text update · with text", "desc": "Decoder feature map", "shape": "B×N×C → B×C×H×W", "detail": "Without text, the input visual feature map goes directly to upsampling."},
+      stage_1_0: {"title": "Updated text", "tag": "Parallel skip branch · before concatenation", "desc": "Current decoder stage", "shape": "B×L×768", "detail": "Pool using the downstream text mask."},
+      stage_1_1: {"title": "Masked mean", "tag": "Parallel skip branch · before concatenation", "desc": "Valid tokens", "shape": "B×L×768 → B×768", "detail": "Sum valid token embeddings and divide by valid count."},
+      stage_1_2: {"title": "Two-layer MLP", "tag": "Parallel skip branch · before concatenation", "desc": "Linear · GELU · Linear", "shape": "B×768 → B×S", "detail": "Project text to the S encoder skip channels."},
+      stage_1_3: {"title": "Channel weights", "tag": "Parallel skip branch · before concatenation", "desc": "0.5 + sigmoid", "shape": "B×S → B×S×1×1", "detail": "Weights lie between 0.5 and 1.5."},
+      stage_1_4: {"title": "Multiply skip", "tag": "Parallel skip branch · before concatenation", "desc": "Broadcast over space", "shape": "B×S×2H×2W → B×S×2H×2W", "detail": "Without text the original skip goes directly to concatenation."},
+      stage_2_0: {"title": "Transposed conv 2×", "tag": "Upsample decoder feature · join the two branches", "desc": "Kernel 2 · stride 2", "shape": "B×C×H×W → B×S×2H×2W", "detail": "QaTa default. The bilinear option retains C channels. Resize to the skip shape if needed."},
+      stage_2_1: {"title": "Concat gated skip", "tag": "Upsample decoder feature · join the two branches", "desc": "Along channels", "shape": "B×S×2H×2W + B×S×2H×2W → B×2S×2H×2W", "detail": "Combine the upsampled visual map with the skip from the previous row."},
+      stage_2_2: {"title": "Conv 3×3", "tag": "Upsample decoder feature · join the two branches", "desc": "Reduce to S channels", "shape": "B×2S×2H×2W → B×S×2H×2W", "detail": "Padding 1, no bias."},
+      stage_2_3: {"title": "BN + GELU", "tag": "Upsample decoder feature · join the two branches", "desc": "First activation", "shape": "B×S×2H×2W", "detail": "Batch normalization then GELU."},
+      stage_2_4: {"title": "Conv 3×3", "tag": "Upsample decoder feature · join the two branches", "desc": "Mix local features", "shape": "B×S×2H×2W", "detail": "Padding 1, no bias."},
+      stage_2_5: {"title": "BN + GELU", "tag": "Upsample decoder feature · join the two branches", "desc": "Stage output", "shape": "B×S×2H×2W", "detail": "Forward visual features with the updated text sequence. S is 384, 192 or 96."},
+      train_0_0: {"title": "Mean pooling", "tag": "Bottleneck alignment · separate projectors for image and original text", "desc": "Spatial or masked text mean", "shape": "B×768×7×7 or B×L×768 → B×768", "detail": "Pool image over space and encoded text over valid tokens before stage 1."},
+      train_0_1: {"title": "Linear", "tag": "Bottleneck alignment · separate projectors for image and original text", "desc": "768 → 256", "shape": "B×768 → B×256", "detail": "Independent weights for the two modalities."},
+      train_0_2: {"title": "GELU + Dropout", "tag": "Bottleneck alignment · separate projectors for image and original text", "desc": "Dropout 0.15", "shape": "B×256 → B×256", "detail": "Nonlinearity followed by training dropout."},
+      train_0_3: {"title": "Linear", "tag": "Bottleneck alignment · separate projectors for image and original text", "desc": "256 → 256", "shape": "B×256 → B×256", "detail": "Second projector layer."},
+      train_0_4: {"title": "L2 normalize", "tag": "Bottleneck alignment · separate projectors for image and original text", "desc": "Unit vectors", "shape": "B×256 → B×256", "detail": "Normalize each image and text embedding."},
+      train_0_5: {"title": "Alignment loss", "tag": "Bottleneck alignment · separate projectors for image and original text", "desc": "Bidirectional InfoNCE", "shape": "B×256 + B×256 → scalar", "detail": "Average image-to-text and text-to-image cross-entropy at temperature 0.07. For a single pair use 1 − cosine similarity."},
+      train_1_0: {"title": "Stage output", "tag": "Deep supervision · repeat independently for 56 × 56, 28 × 28 and 14 × 14", "desc": "56, 28 or 14 pixels per side", "shape": "B×96×56×56 or B×192×28×28 or B×384×14×14", "detail": "Use decoder output after skip fusion."},
+      train_1_1: {"title": "Conv 1×1", "tag": "Deep supervision · repeat independently for 56 × 56, 28 × 28 and 14 × 14", "desc": "One logit per pixel", "shape": "B×C×H×W → B×1×H×W", "detail": "A separate segmentation head for each decoder output."},
+      train_1_2: {"title": "Bilinear resize", "tag": "Deep supervision · repeat independently for 56 × 56, 28 × 28 and 14 × 14", "desc": "To input resolution", "shape": "B×1×H×W → B×1×224×224", "detail": "Upsample auxiliary logits before evaluating the loss."},
+      train_1_3: {"title": "Dice + BCE", "tag": "Deep supervision · repeat independently for 56 × 56, 28 × 28 and 14 × 14", "desc": "Against binary mask", "shape": "B×1×224×224 → scalar", "detail": "Each segmentation term is 0.5 × soft Dice loss + 0.5 × BCE with logits."},
+      train_2_0: {"title": "Main logits", "tag": "Objective · main segmentation, auxiliary terms and alignment", "desc": "Full-resolution head", "shape": "B×1×224×224", "detail": "Inference returns only this tensor."},
+      train_2_1: {"title": "Dice + BCE", "tag": "Objective · main segmentation, auxiliary terms and alignment", "desc": "Main weight 1.0", "shape": "B×1×224×224 → scalar", "detail": "The main logits and target use the same segmentation criterion as the auxiliary outputs."},
+      train_2_2: {"title": "Weighted sum", "tag": "Objective · main segmentation, auxiliary terms and alignment", "desc": "Training objective", "shape": "scalar", "detail": "Lmain + 0.4 L56 + 0.2 L28 + 0.1 L14 + 0.1 Lalign. Auxiliary terms require deep supervision. Alignment requires text."},
       img: { title: "Input Image", tag: "Input", desc: "Ảnh 2D hỗ trợ kích thước động (224, 384, 512...).", shape: "B×3×H×W", detail: "Tự repeat 1→3 kênh nếu là grayscale." },
       shallow224: { title: "Shallow Conv (H×W)", tag: "Skip Branch", desc: "Giữ biên cạnh độ phân giải gốc.", shape: "B×3×H×W → B×24×H×W", detail: "Conv 3×3 (s=1) → BN → GELU" },
       shallow112: { title: "Shallow Conv (H/2×W/2)", tag: "Skip Branch", desc: "Skip nông độ phân giải một nửa.", shape: "B×3×H×W → B×48×(H/2)×(W/2)", detail: "Conv 3×3 (s=2) → BN → GELU" },
-      vision: { title: "Vision Backbone (ConvNeXt-Tiny)", tag: "Encoder", desc: "Trích xuất 4 tầng đặc trưng đa tỉ lệ.", shape: "f0..f3: 96, 192, 384, 768", detail: "4 Hierarchical Stages" },
+      vision: { title: "Vision Backbone (ConvNeXt-Tiny)", tag: "Encoder", desc: "Trích xuất 4 tầng đặc trưng đa tỉ lệ.", shape: "B×3×224×224 → B×96×56×56 · B×192×28×28 · B×384×14×14 · B×768×7×7", detail: "4 Hierarchical Stages" },
       txt_in: { title: "Clinical Text + Mask", tag: "Input", desc: "Câu mô tả lâm sàng kèm attention_mask.", shape: "B×L, Mask: B×L", detail: "Mask=1 token thật, 0=[PAD]" },
-      text_enc: { title: "Text Encoder (BiomedBERT)", tag: "Frozen Encoder", desc: "Đóng băng toàn bộ trọng số, trả về token & mask.", shape: "B×L → B×L×768", detail: "Hidden state tầng cuối" },
+      text_enc: { title: "Text Encoder (BiomedBERT)", tag: "Frozen Encoder", desc: "Đóng băng toàn bộ trọng số, trả về token & mask.", shape: "B×L → B×L×768", detail: "Hidden state tầng cuối. Khi train, mask tiếp theo bỏ ngẫu nhiên 15% vị trí, giữ [CLS]." },
       vl_align: { title: "Bottleneck VL Alignment Head", tag: "Alignment Loss", desc: "Căn chỉnh không gian chung giữa bottleneck f3 và BiomedBERT bằng InfoNCE (chỉ chạy lúc train).", shape: "v_emb, t_emb: B×256", detail: "Symmetric InfoNCE • align_weight = 0.1" },
-      decoder16: { title: "Decoder Stage 1", tag: "Dual-Domain", desc: "Bi-Attn (xuất txt₁₆) + Dynamic Freq/IDCT + SkipGate + Deconv 2×.", shape: "H/32 (768) → H/16 (384)", detail: "Truyền txt₁₆ sang Stage 2" },
-      decoder8: { title: "Decoder Stage 2", tag: "Dual-Domain", desc: "Bi-Attn (xuất txt₈) + Dynamic Freq/IDCT + SkipGate + Deconv 2×.", shape: "H/16 (384) → H/8 (192)", detail: "Truyền txt₈ sang Stage 3" },
-      decoder4: { title: "Decoder Stage 3", tag: "Dual-Domain", desc: "Bi-Attn (xuất txt₄) + Dynamic Freq/IDCT + SkipGate + Deconv 2×.", shape: "H/8 (192) → H/4 (96)", detail: "Truyền txt₄ sang Refine 1 & 2" },
-      aux16: { title: "Aux Head (H/16)", tag: "Deep Supervision", desc: "Giám sát phụ ở tầng H/16.", shape: "B×1×H×W", detail: "Conv 1×1 → Up • w = 0.1" },
-      aux8: { title: "Aux Head (H/8)", tag: "Deep Supervision", desc: "Giám sát phụ ở tầng H/8.", shape: "B×1×H×W", detail: "Conv 1×1 → Up • w = 0.2" },
-      aux4: { title: "Aux Head (H/4)", tag: "Deep Supervision", desc: "Giám sát phụ ở tầng H/4.", shape: "B×1×H×W", detail: "Conv 1×1 → Up • w = 0.4" },
+      decoder16: { title: "Decoder Stage 1", tag: "Dual-Domain", desc: "Bi-Attn (xuất txt₁₆) + Dynamic Freq/IDCT + SkipGate + Deconv 2×.", shape: "B×768×7×7 → B×384×14×14", detail: "Truyền txt₁₆ sang Stage 2" },
+      decoder8: { title: "Decoder Stage 2", tag: "Dual-Domain", desc: "Bi-Attn (xuất txt₈) + Dynamic Freq/IDCT + SkipGate + Deconv 2×.", shape: "B×384×14×14 → B×192×28×28", detail: "Truyền txt₈ sang Stage 3" },
+      decoder4: { title: "Decoder Stage 3", tag: "Dual-Domain", desc: "Bi-Attn (xuất txt₄) + Dynamic Freq/IDCT + SkipGate + Deconv 2×.", shape: "B×192×28×28 → B×96×56×56", detail: "Truyền txt₄ sang Refine 1 & 2" },
+      aux16: { title: "Aux · train (H/16)", tag: "Deep Supervision", desc: "Giám sát phụ ở tầng H/16.", shape: "B×1×H×W", detail: "Conv 1×1 → Up • w = 0.1" },
+      aux8: { title: "Aux · train (H/8)", tag: "Deep Supervision", desc: "Giám sát phụ ở tầng H/8.", shape: "B×1×H×W", detail: "Conv 1×1 → Up • w = 0.2" },
+      aux4: { title: "Aux · train (H/4)", tag: "Deep Supervision", desc: "Giám sát phụ ở tầng H/4.", shape: "B×1×H×W", detail: "Conv 1×1 → Up • w = 0.4" },
       refine2: { title: "Hi-Res Refine 1", tag: "Refinement", desc: "Upsample + skip112 + Masked Text FiLM từ txt₄.", shape: "B×48×(H/2)×(W/2)", detail: "Double-click → Tab 4" },
       refine1: { title: "Hi-Res Refine 2", tag: "Refinement", desc: "Upsample + skip224 + Masked Text FiLM từ txt₄.", shape: "B×24×H×W", detail: "Double-click → Tab 4" },
-      out: { title: "Conv 1×1 Main Head", tag: "Main Output", desc: "Dự đoán mask phân đoạn chính.", shape: "B×1×H×W", detail: "Conv2d(24→1) • w = 1.0" },
+      out: { title: "Conv 1×1 Main Head", tag: "Main Output", desc: "Xuất logits phân đoạn ở độ phân giải ảnh gốc.", shape: "B×1×H×W", detail: "Conv2d(24→1) • w = 1.0" },
       tga: { title: "1. Bidirectional Attn", tag: "Spatial Domain", desc: "V←L Masked Cross-Attn + L←V Reverse Update.", shape: "vis: B×N×C, txt: B×L×768", detail: "Double-click → Tab 2" },
       ftm: { title: "2. Dynamic Freq + IDCT", tag: "Frequency Domain", desc: "3-Band Router + Direct Spectral Filter/2D IDCT + Channel FiLM.", shape: "B×N×C", detail: "Double-click → Tab 3" },
-      unetr: { title: "3. Text-Gated Skip + Up 2×", tag: "Upsampling", desc: "Lọc skip bằng TextGuidedSkipGate trước khi Concat + Deconv 2×.", shape: "B×C_out×2H×2W", detail: "Double-click → Tab 4" },
+      unetr: { title: "3. Text-Gated Skip + Up 2×", tag: "Upsampling", desc: "Upsample nhánh ảnh và điều biến skip song song; sau đó concat, Conv → BN → GELU hai lần.", shape: "B×C_out×2H×2W", detail: "Double-click → Tab 6" },
 
       // Tab 2
       a_vis_in: { title: "Visual Input", tag: "Input", desc: "Chuỗi visual tokens (N = H×W).", shape: "B×N×C", detail: "Đi vào Local Conv Mixer và skip residual." },
@@ -1006,11 +1161,11 @@ Output: B×1×H×W (+ 3 Aux + VL Align)</pre>
       f_sscale: { title: "spec_scale (init 0.0)", tag: "Layer Param", desc: "Hệ số residual học được cho nhánh lọc phổ trực tiếp.", shape: "Scalar (1)", detail: "init = 0.0" },
       f_sadd: { title: "Spectral Residual Add", tag: "Merge", desc: "Cộng đặc trưng đã lọc tần số vào bản đồ không gian x trước FiLM.", shape: "B×C×H×W", detail: "x = x + spec_scale · x_spec" },
       f_sq: { title: "Square (·)²", tag: "Energy", desc: "Mật độ năng lượng phổ.", shape: "B×C×H×W", detail: "power = freq²" },
-      f_bands: { title: "Radial 3-Band Split", tag: "Multi-Band", desc: "Năng lượng trung bình trên 3 dải Low, Mid, High.", shape: "B×3×C", detail: "r < 0.35, 0.35–0.70, ≥ 0.70" },
+      f_bands: { title: "Radial 3-Band Split", tag: "Multi-Band", desc: "Năng lượng trung bình trên 3 dải Low, Mid, High.", shape: "B×3×C", detail: "Normalized radius r = √(u² + v²)/√2. Low r < 0.35; mid 0.35 ≤ r < 0.70; high r ≥ 0.70." },
       f_wsum: { title: "Weighted Band Sum", tag: "Dynamic Fusion", desc: "Trộn 3 dải năng lượng theo trọng số text.", shape: "B×C", detail: "w_L·E_L + w_M·E_M + w_H·E_H" },
       f_txt_in: { title: "Text + Mask", tag: "Input", desc: "Chuỗi text đã cập nhật từ Bi-Attn.", shape: "B×L×768", detail: "Có mask" },
       f_txt_pool: { title: "Masked Pool", tag: "Pooling", desc: "Tóm tắt text bỏ qua [PAD].", shape: "B×768", detail: "Masked Mean" },
-      f_router: { title: "Band Router MLP", tag: "Dynamic Router", desc: "Quyết định dải tần ưu tiên theo câu mô tả.", shape: "B×3", detail: "Linear → GELU → Linear(3)" },
+      f_router: { title: "Band Router MLP", tag: "Dynamic Router", desc: "Quyết định dải tần ưu tiên theo câu mô tả.", shape: "B×3", detail: "Linear → GELU → Dropout → Linear(3)" },
       f_soft: { title: "Softmax", tag: "Routing Weights", desc: "3 trọng số [w_L, w_M, w_H] tổng = 1, cấp cho cả Spectral Filter lẫn Band Sum.", shape: "B×3", detail: "Dynamic Band Weights" },
       f_txt_proj: { title: "Linear Proj", tag: "Projection", desc: "Chiếu vector text về C.", shape: "B×C", detail: "Linear(768 → C)" },
       f_concat: { title: "Concat", tag: "Merge", desc: "Ghép năng lượng phổ động và text.", shape: "B×2C", detail: "Concat" },
@@ -1049,6 +1204,9 @@ Output: B×1×H×W (+ 3 Aux + VL Align)</pre>
     };
 
     const VIEW_STEPS = {
+      enc: [{"label": "ConvNeXt-Tiny · four spatial scales", "ids": ["enc_0_0", "enc_0_1", "enc_0_2", "enc_0_3", "enc_0_4"], "focus": "enc_0_4"}, {"label": "Two independent shallow skips · both start at the original image", "ids": ["enc_1_0", "enc_1_1", "enc_1_2", "enc_1_3"], "focus": "enc_1_3"}, {"label": "Text features · original padding mask enters BERT", "ids": ["enc_2_0", "enc_2_1", "enc_2_2"], "focus": "enc_2_2"}, {"label": "Downstream mask · during training with text", "ids": ["enc_3_0", "enc_3_1", "enc_3_2", "enc_3_3"], "focus": "enc_3_3"}],
+      stage: [{"label": "Visual and text update · with text", "ids": ["stage_0_0", "stage_0_1", "stage_0_2", "stage_0_3"], "focus": "stage_0_3"}, {"label": "Parallel skip branch · before concatenation", "ids": ["stage_1_0", "stage_1_1", "stage_1_2", "stage_1_3", "stage_1_4"], "focus": "stage_1_4"}, {"label": "Upsample decoder feature · join the two branches", "ids": ["stage_2_0", "stage_2_1", "stage_2_2", "stage_2_3", "stage_2_4", "stage_2_5"], "focus": "stage_2_5"}],
+      train: [{"label": "Bottleneck alignment · separate projectors for image and original text", "ids": ["train_0_0", "train_0_1", "train_0_2", "train_0_3", "train_0_4", "train_0_5"], "focus": "train_0_5"}, {"label": "Deep supervision · repeat independently for 56 × 56, 28 × 28 and 14 × 14", "ids": ["train_1_0", "train_1_1", "train_1_2", "train_1_3"], "focus": "train_1_3"}, {"label": "Objective · main segmentation, auxiliary terms and alignment", "ids": ["train_2_0", "train_2_1", "train_2_2"], "focus": "train_2_2"}],
       overview: [
         { label: "1. Inputs", ids: ["img", "txt_in"], focus: "img" },
         { label: "2. Enc + Align", ids: ["vision", "text_enc", "vl_align", "shallow112", "shallow224"], focus: "vl_align" },
@@ -1102,7 +1260,7 @@ Output: B×1×H×W (+ 3 Aux + VL Align)</pre>
       if (view === "tga") selectNode("a_l2v");
       else if (view === "ftm") selectNode("f_idct");
       else if (view === "refine") selectNode("sg_sig");
-      else selectNode("vl_align");
+      else selectNode(VIEW_STEPS[view][0].focus);
     }
 
     canvasWrap.addEventListener("wheel", (e) => { e.preventDefault(); zoomBy(e.deltaY < 0 ? 1.09 : 0.91); }, { passive: false });

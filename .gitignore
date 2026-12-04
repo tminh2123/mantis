@@ -231,3 +231,11 @@ TMF-Seg/data/
 **/medklip_checkpoints/
 MedKLIP/
 ~$*
+
+# Virtualenvs, pretrained weights & heavy training outputs
+.venv*/
+**/pretrained_models/
+**/checkpoints/
+DD-CMD/output/
+DD-CMD/save_model/
+DD-CMD/data/qata/

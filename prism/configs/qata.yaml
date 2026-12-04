@@ -28,9 +28,9 @@ model:
   text_mask_rate: 0.15
 
 train:
-  epochs: 70
+  epochs: 100
   warmup_epochs: 5
-  cosine_t_max: 60
+  cosine_t_max: 85
   batch_size: 16
   lr: 3.0e-4
   backbone_lr_scale: 0.1
@@ -41,6 +41,6 @@ train:
   grad_clip: 1.0
   ema_decay: 0.995
   use_tta: true
-  patience: 20
+  patience: 25
   amp: true
   output_dir: "output"
